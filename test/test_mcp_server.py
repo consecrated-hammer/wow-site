@@ -138,7 +138,9 @@ class WowMcpTests(unittest.TestCase):
             self.assertEqual(dashboard["recentAchievements"][0]["achievements"][0]["name"], "Recent from Blizzard")
 
     def test_runtime_and_dual_protocol_discovery(self) -> None:
-        self.assertEqual(version("mcp"), "2.0.0")
+        pinned_sdk = next(line.removeprefix("mcp==") for line in (Path(__file__).resolve().parents[1] / "requirements-mcp.txt").read_text().splitlines() if line.startswith("mcp=="))
+        self.assertTrue(pinned_sdk.startswith("2."))
+        self.assertEqual(version("mcp"), pinned_sdk)
 
         async def discover(mode: str):
             async with Client(server.mcp_server, mode=mode) as client:
