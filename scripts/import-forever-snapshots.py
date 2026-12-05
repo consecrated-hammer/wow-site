@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Import HammerLink automatic snapshots using the running WoW Site app."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+
+
+MAX_FILE_BYTES = 64 * 1024 * 1024
+MAX_PAYLOAD_BYTES = 4 * 1024 * 1024 + len(b"HL1:")
+ENTRY = re.compile(rb'\["Player-[0-9]+-[0-9a-fA-F]+"\] = "(HL1:[a-zA-Z0-9()]+)",')
+
+# Run inside the app container to keep the parser and storage behavior in sync
+# with the deployed version. No public write endpoint or bearer token is needed.
+IMPORT = r'''
+import fcntl
+from hashlib import sha256
+import json
+import sys
+
+from app.main import TRACKER, actor, upstream_post_json
+
+user = actor(sys.argv[1])
+lock = open("/tmp/hammerlink-forever-import.lock", "a")
+fcntl.flock(lock, fcntl.LOCK_EX)
+failed = False
+for line in sys.stdin.buffer:
+    try:
+        parsed = upstream_post_json("/api/hammerlink-import", {"export": line.strip().decode("ascii")})
+        snapshot = parsed["snapshot"]
+        if snapshot.get("client", {}).get("tocVersion") not in range(16000, 17000):
+            raise ValueError("not a Forever snapshot")
+        character = parsed["character"]
+        lookup = parsed["lookup"]
+        realm_key = TRACKER._realm_key(character["realm"], lookup.get("realm"))
+        payload = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        digest = sha256(payload.encode()).hexdigest()
+        with TRACKER._connect() as db:
+            already_imported = db.execute("""
+                SELECT 1 FROM hammerlink_imports h JOIN characters c ON h.character_id=c.id
+                WHERE h.user_id=? AND (h.payload_sha256=? OR (
+                    c.region=? AND lower(c.name)=lower(?) AND c.realm_key=? AND h.captured_at>=?))
+                LIMIT 1
+            """, (user, digest, lookup["region"], character["name"], realm_key, snapshot["capturedAt"])).fetchone()
+        if already_imported:
+            continue
+        saved_character = TRACKER.add_character({
+            "region": lookup["region"], "realm": character["realm"],
+            "realmSlug": lookup.get("realm"), "name": character["name"],
+        }, user)
+        TRACKER.save_hammerlink_import(user, saved_character["id"], snapshot)
+        print("Imported Forever snapshot", flush=True)
+    except Exception as error:
+        print(f"Snapshot import failed ({getattr(error, 'status_code', type(error).__name__)})", file=sys.stderr)
+        failed = True
+sys.exit(int(failed))
+'''
+
+
+def read_exports(path):
+    """Recognize only the flat table written by WoW for automatic snapshots."""
+    with path.open("rb") as source:
+        before = os.fstat(source.fileno())
+        data = source.read(MAX_FILE_BYTES + 1)
+    after = path.stat()
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError("SavedVariables exceeds the file limit")
+    if (before.st_ino, before.st_mtime_ns, before.st_size) != (after.st_ino, after.st_mtime_ns, after.st_size):
+        raise ValueError("SavedVariables changed while being read")
+    if not data.lstrip().startswith(b"HammerLinkDB = {") or not data.rstrip().endswith(b"}"):
+        raise ValueError("incomplete HammerLink SavedVariables")
+
+    depth = 0
+    reading_exports = False
+    continued_string = False
+    exports = []
+    for raw_line in data.splitlines():
+        line = raw_line.strip()
+        escaped_newline = raw_line.endswith(b"\\") and not raw_line.endswith(b"\\\\")
+        if continued_string or escaped_newline:
+            continued_string = escaped_newline
+            continue
+        if reading_exports:
+            if line == b"},":
+                reading_exports = False
+            else:
+                match = ENTRY.fullmatch(line)
+                if not match or len(match[1]) > MAX_PAYLOAD_BYTES:
+                    raise ValueError("invalid automatic snapshot entry")
+                exports.append(match[1])
+        elif depth == 1 and line == b'["automaticSnapshots"] = {':
+            reading_exports = True
+        if line == b"{" or line.endswith(b" = {"):
+            depth += 1
+        elif line in (b"}", b"},"):
+            depth -= 1
+            if depth < 0:
+                raise ValueError("unbalanced HammerLink SavedVariables")
+    if depth or continued_string or reading_exports:
+        raise ValueError("incomplete HammerLink SavedVariables")
+    return list(dict.fromkeys(exports))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--saved-variables", type=Path, required=True)
+    parser.add_argument("--site-user", required=True, help="WoW Site login that owns the imports")
+    args = parser.parse_args()
+    try:
+        exports = read_exports(args.saved_variables)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"Unable to read automatic snapshots: {error.strerror if isinstance(error, OSError) else error}\n")
+    if not exports:
+        return 0
+    return subprocess.run(
+        ["docker", "exec", "-i", "wow-site-app", "python", "-c", IMPORT, args.site_user],
+        input=b"\n".join(exports), check=False,
+    ).returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
