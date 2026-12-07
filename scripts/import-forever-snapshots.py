@@ -59,7 +59,7 @@ sys.exit(int(failed))
 '''
 
 
-def read_exports(path):
+def read_exports(path, saved_variable=b"HammerLinkDB"):
     """Recognize only the flat table written by WoW for automatic snapshots."""
     with path.open("rb") as source:
         before = os.fstat(source.fileno())
@@ -69,12 +69,13 @@ def read_exports(path):
         raise ValueError("SavedVariables exceeds the file limit")
     if (before.st_ino, before.st_mtime_ns, before.st_size) != (after.st_ino, after.st_mtime_ns, after.st_size):
         raise ValueError("SavedVariables changed while being read")
-    if not data.lstrip().startswith(b"HammerLinkDB = {") or not data.rstrip().endswith(b"}"):
+    if not data.lstrip().startswith(saved_variable + b" = {") or not data.rstrip().endswith(b"}"):
         raise ValueError("incomplete HammerLink SavedVariables")
 
     depth = 0
     reading_exports = False
     continued_string = False
+    use_legacy = False
     exports = []
     for raw_line in data.splitlines():
         line = raw_line.strip()
@@ -92,6 +93,8 @@ def read_exports(path):
                 exports.append(match[1])
         elif depth == 1 and line == b'["automaticSnapshots"] = {':
             reading_exports = True
+        elif depth == 1 and line == b'["automaticExportStorage"] = "legacy",':
+            use_legacy = True
         if line == b"{" or line.endswith(b" = {"):
             depth += 1
         elif line in (b"}", b"},"):
@@ -100,7 +103,24 @@ def read_exports(path):
                 raise ValueError("unbalanced HammerLink SavedVariables")
     if depth or continued_string or reading_exports:
         raise ValueError("incomplete HammerLink SavedVariables")
-    return list(dict.fromkeys(exports))
+    return list(dict.fromkeys(exports)), use_legacy
+
+
+def read_synced_exports(legacy_path):
+    companion = legacy_path.with_name("HammerLink_Exports.lua")
+    try:
+        legacy, use_legacy = read_exports(legacy_path)
+        if use_legacy:
+            return legacy
+    except FileNotFoundError:
+        legacy = None
+    try:
+        exports, _ = read_exports(companion, b"HammerLinkExportsDB")
+        return exports
+    except FileNotFoundError:
+        if legacy is None:
+            raise
+        return legacy
 
 
 def main():
@@ -109,7 +129,7 @@ def main():
     parser.add_argument("--site-user", required=True, help="WoW Site login that owns the imports")
     args = parser.parse_args()
     try:
-        exports = read_exports(args.saved_variables)
+        exports = read_synced_exports(args.saved_variables)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Unable to read automatic snapshots: {error.strerror if isinstance(error, OSError) else error}\n")
     if not exports:
