@@ -15,9 +15,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from achievement_tracker import AchievementTracker
+from when_store import WhenPreferences, WhenStore
 
 STATIC_DIR = Path(os.environ.get("WOW_WEB_STATIC_DIR", "/app/static"))
 TRACKER = AchievementTracker(Path(os.environ.get("WOW_MCP_TRACKER_DB_PATH", "/data/achievement_tracker.sqlite3")))
+WHEN = WhenStore(
+    Path(os.environ.get("WHEN_DATA_PATH", "/data/when.sqlite3")),
+    Path(os.environ.get("WHEN_PLACE_INDEX_PATH", "/app/when-place-index.sqlite3")),
+)
 BLIZZARD_UPSTREAM_URL = os.environ.get("WOW_BLIZZARD_UPSTREAM_URL", "http://wow-site").rstrip("/")
 app = FastAPI(title="Consecrated Hammer", docs_url=None, redoc_url=None)
 HAMMERLINK_MAX_EXPORT_CHARS = 262_144
@@ -110,6 +115,7 @@ def upstream_post_json(path: str, payload: dict, timeout: int = 20) -> dict:
 @app.on_event("startup")
 def startup() -> None:
     TRACKER.initialise()
+    WHEN.initialise()
     threading.Thread(target=drain_blizzard_metadata_queue, name="blizzard-achievement-metadata", daemon=True).start()
 
 
@@ -169,6 +175,33 @@ def set_tracker_priority_labels(change: PriorityLabelsChange, x_auth_request_sub
 @app.get("/api/realms")
 def realms(region: Literal["us", "eu", "kr", "tw"]) -> dict:
     return upstream_json("/api/realms", {"region": region})
+
+
+@app.get("/api/when/preferences")
+def when_get_preferences(x_auth_request_sub: str | None = Header(default=None), remote_user: str | None = Header(default=None, alias="Remote-User")) -> dict:
+    user = request_actor(x_auth_request_sub, remote_user)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to load your When preferences.")
+    return {"preferences": WHEN.get_preferences(user)}
+
+
+@app.put("/api/when/preferences")
+def when_put_preferences(preferences: WhenPreferences, x_auth_request_sub: str | None = Header(default=None), remote_user: str | None = Header(default=None, alias="Remote-User")) -> dict:
+    user = request_actor(x_auth_request_sub, remote_user)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to save your When preferences.")
+    WHEN.put_preferences(user, preferences)
+    return {"preferences": preferences}
+
+
+@app.get("/api/when/places")
+def when_places(q: str = "") -> dict:
+    query = q.strip()
+    if len(query) < 2:
+        return {"places": []}
+    if len(query) > 80:
+        raise HTTPException(status_code=422, detail="Search is too long.")
+    return {"places": WHEN.search_places(query)}
 
 
 @app.get("/api/tracks/character")

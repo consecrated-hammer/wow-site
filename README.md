@@ -15,9 +15,13 @@ Blizzard data and HammerLink decoding.
 - `site/season-data.js` — shared season tracks and Blizzard bonus-ID mapping
 - `site/assets/` — favicon and images
 - `server.mjs` — static delivery, Blizzard API adapter and in-memory caches
-- `frontend/` — the current React/Vite player application
+- `frontend/` — the current React/Vite player application; `frontend/src/when/`
+  holds the When time-planner page
 - `backend/app/main.py` — authenticated browser API and static app host
 - `achievement_tracker.py` — SQLite-backed user and character state
+- `when_store.py` — SQLite-backed When preferences and GeoNames place search
+- `data/geonames/` — committed GeoNames snapshot used to build the When place
+  index at image build time (`scripts/build_place_index.py`)
 - `mcp_server.py` — official SDK v2 MCP surface backed by the same character API
 - `Dockerfile.mcp` / `requirements-mcp.txt` — isolated MCP sidecar image
 - `test/` — Node's built-in test suite
@@ -38,6 +42,24 @@ the first rank that beats the selected level and its crest cost.
 
 Season numbers and Blizzard upgrade bonus IDs are patch-specific and live in
 one place: `site/season-data.js`.
+
+### When
+
+The authenticated `/when` page is a multi-zone time planner in Consecrated
+Hammer's own visual language, ported from a standalone `when` app that was
+never deployed and has since been removed. Its Git history is kept in
+`/mnt/docker/archive/when-2026-12-26.bundle`. Each signed-in
+user's home zone, added zones, band mode, interval, display settings and
+per-row custom labels are stored server-side under `WHEN_DATA_PATH` (default
+`/data/when.sqlite3`), keyed by the same trusted-identity hash as HammerLink.
+
+Place search (`/api/when/places`) queries a read-only SQLite/FTS index built
+at image build time from the GeoNames `cities500` gazetteer committed at
+`data/geonames/` (CC BY 4.0, see `data/geonames/README.md`); `scripts/build_place_index.py`
+produces `when-place-index.sqlite3` inside the image. Daylight/twilight bands
+are calculated client-side with SunCalc from a selected place's coordinates;
+IANA zone conversion uses the browser's `Intl` APIs. No third-party API calls
+happen as the user types.
 
 ### HammerLink imports
 

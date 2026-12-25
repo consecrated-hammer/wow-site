@@ -11,7 +11,11 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY achievement_tracker.py ./achievement_tracker.py
+COPY when_store.py ./when_store.py
 COPY scripts/sync-wowhead-achievement-releases.py ./scripts/sync-wowhead-achievement-releases.py
+COPY scripts/build_place_index.py ./build_place_index.py
+COPY data/geonames ./geonames
+RUN python ./build_place_index.py --source-dir ./geonames --output ./when-place-index.sqlite3 && rm -rf ./geonames ./build_place_index.py
 COPY --from=frontend-build /frontend/dist ./static
 COPY site/assets/mcp-icon.png ./static/favicon.png
 RUN groupadd --gid 1000 wowweb && useradd --uid 1000 --gid 1000 --create-home wowweb && mkdir -p /data && chown -R wowweb:wowweb /app /data

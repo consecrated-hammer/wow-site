@@ -1,0 +1,245 @@
+/* Ported from the standalone `when` app and scoped under `.when-page` so it
+   coexists with the rest of the Consecrated Hammer site. `--gold` deliberately
+   is not redefined here: it falls through to the site's shared palette
+   variable so When follows palette switching like every other page. */
+.when-page {
+  color-scheme: dark;
+  --void:#0a0c13; --panel:#111623; --panel-hi:#171d2d; --bar:#0b0e15;
+  --text:#dfe3ee; --muted:#909ab0; --blue:#8dc7ff;
+  --line:rgba(255,255,255,.09); --soft:rgba(255,255,255,.045);
+  --workday-day:#fffff3; --workday-transition:#edfbff; --workday-night:#95b3d7;
+  --solar-daylight:#fff7d2; --solar-twilight:#dbeafa; --solar-night:#849fc2;
+  min-height: 100%;
+  padding-top: 20px;
+  padding-bottom: 40px;
+  background: radial-gradient(100% 85% at 7% 0%,rgba(72,94,146,.14),transparent 54%),var(--void);
+  color: var(--text);
+  font-family: -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+.when-page * { box-sizing: border-box; }
+.when-page button, .when-page input, .when-page select { font:inherit; }
+.when-page button { cursor:pointer; }
+.when-page button:focus-visible, .when-page input:focus-visible, .when-page select:focus-visible { outline:2px solid rgba(141,199,255,.8); outline-offset:2px; }
+
+.when-page .toolbar,.when-page .view-banner,.when-page .planner-panel{max-width:1360px;margin-inline:auto}
+.when-page .toolbar{display:flex;justify-content:space-between;gap:16px;padding:12px 16px;border:1px solid var(--line);border-radius:8px 8px 0 0;background:var(--bar);align-items:center}
+.when-page .toolbar-actions,.when-page .segment,.when-page .zone-add,.when-page .date-stepper,.when-page .settings-button,.when-page .view-banner,.when-page .planner-footer,.when-page .copy-button{display:flex;align-items:center}
+.when-page input,.when-page select{height:32px;border:1px solid rgba(255,255,255,.14);border-radius:4px;background:rgba(0,0,0,.34);padding:0 9px;color:var(--text);font-size:12px}
+.when-page select{min-width:185px}
+.when-page .button{height:32px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:4px;padding:0 11px;background:transparent;color:var(--text);font-size:12px}
+.when-page .button:hover{border-color:rgba(227,197,131,.45);color:var(--gold)}
+.when-page .button.primary{border-color:var(--gold);background:var(--gold);color:#11131b;font-weight:700}
+.when-page .button.primary:hover{background:#f3d99c;color:#11131b}
+.when-page .toolbar-actions{gap:9px;margin-left:auto}
+.when-page .segment{overflow:hidden;border:1px solid var(--line);border-radius:5px}
+.when-page .segment button{height:30px;border:0;background:transparent;padding:0 9px;color:var(--muted);font-size:11px}
+.when-page .segment button.is-active{background:rgba(227,197,131,.16);color:var(--gold)}
+
+.when-page .view-banner{gap:8px;min-height:38px;padding:0 16px;border-inline:1px solid var(--line);border-bottom:1px solid var(--line);background:rgba(17,22,35,.73);color:var(--muted);font-size:11.5px}
+.when-page .view-banner svg{color:var(--blue)}
+.when-page .view-banner strong{color:var(--text);font-weight:600}
+.when-page .view-banner button{margin-left:auto;border:0;background:transparent;color:var(--gold);font-size:11.5px}
+.when-page .view-banner button:hover{text-decoration:underline}
+
+.when-page .planner-panel{overflow:hidden;border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;background:linear-gradient(145deg,rgba(23,29,45,.75),rgba(10,12,19,.92));box-shadow:0 20px 60px rgba(0,0,0,.26)}
+.when-page .planner-topbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;min-height:49px;padding:8px 16px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.16)}
+.when-page .zone-add{gap:7px}
+.when-page .zone-add select{width:250px;max-width:35vw}
+.when-page .icon-button{display:grid;width:28px;height:28px;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted)}
+.when-page .icon-button:hover{background:rgba(227,197,131,.11);color:var(--gold)}
+.when-page .date-stepper{gap:9px}
+.when-page .date-stepper strong{min-width:120px;color:#f4ead4;text-align:center;font:14px Marcellus,serif}
+.when-page .settings-button{gap:7px;border:0;background:transparent;color:var(--muted);font-size:11px}
+.when-page .settings-button svg{color:var(--gold)}
+.when-page .topbar-right{display:flex;align-items:center;gap:10px;justify-self:end}
+.when-page .segment button{display:inline-flex;align-items:center;gap:5px}
+.when-page .segment button:hover{color:var(--gold);background:rgba(227,197,131,.09)}
+.when-page .drag-handle{cursor:grab}
+.when-page .drag-handle:active{cursor:grabbing}
+.when-page .zone-row.is-dragging{opacity:.45}
+
+.when-page .planner-topbar{position:relative;z-index:20;overflow:visible}
+.when-page .zone-combobox{position:relative;width:270px;max-width:35vw}
+.when-page .zone-combobox>input{width:100%;height:30px;border-color:#c9ced6;background:#fff;padding-left:27px;color:#283242}
+.when-page .zone-combobox>input::placeholder{color:#9aa3ae}
+.when-page .zone-add-mark{position:absolute;z-index:1;left:9px;top:5px;color:#9da7b2;font-size:16px;line-height:18px;pointer-events:none}
+.when-page .zone-results{position:absolute;z-index:50;top:34px;left:0;width:340px;max-height:310px;overflow-y:auto;border:1px solid #bcc4cf;border-radius:4px;background:#fff;box-shadow:0 10px 28px rgba(22,30,43,.22)}
+.when-page .zone-results>button{display:grid;width:100%;gap:2px;padding:7px 10px;border:0;border-bottom:1px solid #edf0f3;background:#fff;color:#263247;text-align:left}
+.when-page .zone-results>button:last-child{border-bottom:0}
+.when-page .zone-results>button:hover,.when-page .zone-results>button.is-active{background:#e9f1fa}
+.when-page .zone-results strong{overflow:hidden;font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.when-page .zone-results button span{overflow:hidden;color:#718097;font:10px/1.2 ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap}
+.when-page .zone-no-results{display:block;padding:9px 10px;color:#778397;font-size:11px}
+
+.when-page .timeline-key,.when-page .zone-row{display:grid;grid-template-columns:230px 90px minmax(700px,1fr) 32px}
+.when-page .zone-row.no-clock{grid-template-columns:320px minmax(700px,1fr) 32px}
+.when-page .timeline-key{min-width:1052px;border-bottom:1px solid var(--line);background:rgba(0,0,0,.16)}
+.when-page .home-axis,.when-page .zone-grid{display:grid;grid-template-columns:repeat(var(--slots),minmax(0,1fr))}
+.when-page .home-axis{overflow:hidden}
+.when-page .home-axis span{padding:7px 2px 6px;border-left:1px solid rgba(255,255,255,.04);color:rgba(227,197,131,.72);font:10px/1 ui-monospace,monospace;text-align:center;white-space:nowrap}
+.when-page .zone-list{min-width:1052px}
+.when-page .zone-row{position:relative;min-height:75px;border-bottom:1px solid var(--soft)}
+.when-page .zone-row:hover{background:rgba(141,199,255,.025)}
+.when-page .zone-meta{display:grid;align-content:center;gap:5px;padding:10px 11px 10px 16px}
+.when-page .zone-title{display:flex;align-items:center;gap:7px;min-width:0}
+.when-page .zone-title strong{min-width:0;flex:1;color:#f4ead4;font-size:13px;line-height:1.15;overflow-wrap:anywhere}
+.when-page .zone-meta>span{color:var(--muted);font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+.when-page .home-button{width:20px;height:20px;flex:0 0 auto}
+.when-page .zone-row.is-home .home-button{color:var(--gold)}
+.when-page .zone-now{display:grid;align-content:center;gap:5px;padding:10px 8px;border-right:1px solid var(--soft);text-align:right}
+.when-page .zone-now strong{color:var(--blue);font:600 13px/1 ui-monospace,monospace}
+.when-page .zone-now span{color:var(--muted);font-size:10px}
+.when-page .zone-grid{position:relative}
+.when-page .slot{position:relative;display:grid;align-content:center;justify-items:center;gap:1px;min-width:0;border:0;border-left:1px solid rgba(255,255,255,.04);background:transparent;color:rgba(223,227,238,.62);padding:3px 0;z-index:1}
+.when-page .slot:hover{background:rgba(141,199,255,.13)}
+.when-page .slot span{font:12px/1 ui-monospace,monospace}
+.when-page .slot small{color:rgba(141,199,255,.65);font:8px/1 ui-monospace,monospace}
+.when-page .slot.is-active::before{position:absolute;inset:0 -1px;background:rgba(141,199,255,.14);border-inline:1px solid rgba(141,199,255,.72);box-shadow:0 0 18px rgba(141,199,255,.1);content:'';z-index:-1}
+.when-page .slot.is-locked::after{position:absolute;inset:3px 1px;border:1px solid var(--gold);border-radius:3px;content:'';pointer-events:none}
+.when-page .remove-zone{align-self:center;margin:auto}
+.when-page .planner-footer{justify-content:space-between;gap:16px;min-height:49px;padding:8px 16px;color:var(--muted);font-size:11px}
+.when-page .copy-button{gap:6px;height:31px;border:1px solid rgba(227,197,131,.35);border-radius:4px;background:rgba(227,197,131,.06);padding:0 10px;color:var(--gold);font-size:11.5px}
+.when-page .copy-button:hover{background:rgba(227,197,131,.14)}
+
+@media (max-width:1100px){
+  .when-page .toolbar,.when-page .view-banner,.when-page .planner-panel{margin-inline:16px}
+  .when-page .planner-panel{overflow-x:auto}
+  .when-page .timeline-key,.when-page .zone-list{min-width:970px}
+  .when-page .timeline-key,.when-page .zone-row{grid-template-columns:230px 90px minmax(618px,1fr) 30px}
+  .when-page .zone-row.no-clock{grid-template-columns:320px minmax(618px,1fr) 30px}
+  .when-page .toolbar{align-items:flex-start;flex-direction:column}
+  .when-page .toolbar-actions{margin-left:0}
+}
+@media (max-width:650px){
+  .when-page .toolbar,.when-page .view-banner,.when-page .planner-panel{margin-inline:8px}
+  .when-page .toolbar-actions{width:100%;justify-content:space-between}
+  .when-page .planner-footer{align-items:flex-start;flex-direction:column}
+  .when-page .copy-button{width:100%;justify-content:center}
+}
+@media (max-width:650px){
+  .when-page .zone-combobox{width:230px;max-width:none}
+  .when-page .zone-results{width:min(340px,calc(100vw - 50px))}
+}
+
+.when-page .slot.is-rest-hours { background: rgba(112, 139, 180, .15); color: #b5cbed; }
+.when-page .slot:hover { background: rgba(141, 199, 255, .22); }
+.when-page .slot.is-active::before { background: rgba(141, 199, 255, .18); border-inline-color: rgba(141, 199, 255, .76); }
+
+/* The grid deliberately prioritises WTB-style legibility over the surrounding
+   dark application chrome. It remains the visual centre of the planner. */
+.when-page .planner-panel { background: #f7f8fa; border-color: #c8cdd6; box-shadow: 0 20px 60px rgba(0, 0, 0, .26); }
+.when-page .planner-topbar { min-height: 44px; background: #eef0f3; border-bottom-color: #c8cdd6; }
+.when-page .zone-add select { border-color: #c9ced6; background: #fff; color: #283242; }
+.when-page .zone-add .icon-button, .when-page .date-stepper .icon-button { color: #677386; }
+.when-page .zone-add .icon-button:hover, .when-page .date-stepper .icon-button:hover { background: #dfe8f3; color: #2d5d94; }
+.when-page .date-stepper strong { color: #263247; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12px; }
+.when-page .settings-button { color: #536070; }.when-page .settings-button svg { color: #647e9f; }
+.when-page .zone-row { border-bottom-color: #dde1e6; background: #fff; }.when-page .zone-row:hover { background: #fbfdff; }
+.when-page .zone-meta { background: #fbfbfc; }.when-page .zone-title strong { color: #172233; font-size: 14px; }.when-page .zone-meta > span { color: #607089; }
+.when-page .zone-row.is-home .home-button { color: #2e3a48; }.when-page .zone-now { border-right-color: #e2e6eb; background: #fbfbfc; }.when-page .zone-now strong { color: #1d4e85; }.when-page .zone-now span { color: #6d84ad; }
+.when-page .zone-grid { background: #fff; }.when-page .slot { border-left-color: rgba(93,121,158,.13); color: #587cad; background:var(--slot-band-bg,linear-gradient(#fff,#fff)); }.when-page .slot span { font-weight: 400; }.when-page .slot small { color: #6f91bd; }
+.when-page .slot:hover { box-shadow:inset 0 0 0 999px rgba(99,145,196,.16); }.when-page .slot.is-active::before { background: rgba(142, 173, 211, .2); border-inline: 1px solid #32475f; box-shadow: none; }.when-page .slot.is-locked::after { inset: 2px 1px; border-color: #273849; border-radius: 3px; }
+.when-page .remove-zone { color: #8f9aaa; }.when-page .remove-zone:hover { background: #edf2f7; color: #43546a; }
+.when-page .drag-handle { color: #8f9aaa; }.when-page .drag-handle:hover { background: #edf2f7; color: #43546a; }
+.when-page .planner-footer { border-top: 1px solid #dde1e6; background: #f5f6f8; color: #68758a; }.when-page .copy-button { border-color: #aebbd0; background: #fff; color: #395e8d; }.when-page .copy-button:hover { background: #e9f0f8; }
+
+/* Compact multi-zone rows leave the timeline, rather than card chrome, as the focus. */
+.when-page .zone-row { min-height: 58px; }.when-page .zone-meta { gap: 3px; padding-block: 6px; }.when-page .zone-now { gap: 3px; padding-block: 6px; }.when-page .slot { padding-block: 2px; }.when-page .slot span { font-size: 11px; }.when-page .planner-footer { min-height: 40px; }.when-page .planner-topbar { min-height: 40px; }
+
+/* Each timezone is a compact strip with the same visual breathing room as WTB. */
+.when-page .zone-list { display: grid; gap: 8px; padding-block: 8px; background: #eef0f3; }
+.when-page .zone-row { border: 1px solid #dde1e6; background: #fff; }
+.when-page .zone-code { flex: 0 0 auto; padding: 1px 4px; border: 1px solid #d4dae2; border-radius: 3px; color: #60718a; font: 9px/1.1 ui-monospace, monospace; }
+.when-page .zone-list { position: relative; }.when-page .comparison-band { pointer-events: none; position: absolute; z-index: 5; top: 8px; bottom: 8px; left: calc(320px + ((100% - 352px) / var(--slots)) * var(--band-index)); width: calc((100% - 352px) / var(--slots)); border: 2px solid #273849; border-radius: 4px; background: rgba(68, 104, 142, .08); box-shadow: 0 0 0 1px rgba(255,255,255,.65) inset; }
+.when-page .slot.band-day { --slot-band-bg:linear-gradient(var(--workday-day),var(--workday-day)); }
+.when-page .slot.band-transition { --slot-band-bg:linear-gradient(var(--workday-transition),var(--workday-transition)); }
+.when-page .slot.band-night { --slot-band-bg:linear-gradient(var(--workday-night),var(--workday-night)); color:#fff; }
+.when-page .slot.band-night small { color:#eef5ff; }
+.when-page .slot.band-solar-night{color:#fff;text-shadow:0 1px rgba(27,45,70,.25)}.when-page .slot.band-solar-night small{color:#f2f7ff}.when-page .slot small{font-size:10px}
+.when-page .slot.is-current { background:linear-gradient(rgba(244,228,167,.72),rgba(244,228,167,.72)),var(--slot-band-bg,linear-gradient(#fff,#fff));color:#283846; }.when-page .slot.is-current small { color: #566273; }.when-page .grid-legend { display: flex; flex-wrap:wrap; gap:5px 13px; margin-top: 5px; color: #65728a; font-size: 10px; }.when-page .grid-legend span { display: inline-flex; align-items: center; gap: 4px; }.when-page .grid-legend i { display: inline-block; width: 10px; height: 10px; border: 1px solid #b6c0ce; border-radius: 2px; }.when-page .legend-workday{background:var(--workday-day)}.when-page .legend-transition{background:var(--workday-transition)}.when-page .legend-night{background:var(--workday-night)}.when-page .legend-daylight{background:var(--solar-daylight)}.when-page .legend-twilight{background:var(--solar-twilight)}.when-page .legend-solar-night{background:var(--solar-night)}.when-page .legend-unavailable{background:#fff}.when-page .legend-current { background: #f4e4a7; }.when-page .legend-selected { background: #fff; border-color: #273849 !important; }
+
+/* Time comparison stays behind one compact action; the dialog has room for
+   future comparison options without expanding the planner toolbar. */
+.when-page .comparison-trigger{display:inline-flex;align-items:center;gap:7px;height:32px;border:1px solid rgba(227,197,131,.38);border-radius:4px;background:rgba(227,197,131,.08);padding:0 11px;color:var(--gold);font-size:12px}
+.when-page .comparison-trigger:hover{background:rgba(227,197,131,.15);border-color:rgba(227,197,131,.58)}
+.when-page .zone-combobox.has-add-mark>input{padding-left:27px}
+.when-page .comparison-dialog{width:min(680px,calc(100vw - 32px));overflow:visible;border:1px solid rgba(227,197,131,.3);border-radius:8px;background:#101520;padding:0;color:var(--text);box-shadow:0 30px 90px rgba(0,0,0,.65)}
+.when-page .comparison-dialog::backdrop{background:rgba(4,6,10,.76);backdrop-filter:blur(3px)}
+.when-page .comparison-form>header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 14px;border-bottom:1px solid var(--line)}
+.when-page .comparison-form>header>div{display:grid;gap:4px}
+.when-page .comparison-form>header span{color:rgba(227,197,131,.74);font:10px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
+.when-page .comparison-form h2{margin:0;color:#f4ead4;font:20px/1.2 Marcellus,serif}
+.when-page .comparison-fields{display:grid;grid-template-columns:minmax(260px,1fr) 110px 160px;gap:10px;padding:18px}
+.when-page .comparison-fields label{display:grid;gap:6px;min-width:0;color:#c1c8d7;font-size:12px;font-weight:650}
+.when-page .comparison-fields label>span{line-height:1}
+.when-page .comparison-fields input{width:100%;height:34px}
+.when-page .comparison-fields .zone-combobox{width:100%;max-width:none}
+.when-page .comparison-fields .zone-combobox>input{border-color:rgba(255,255,255,.14);background:rgba(0,0,0,.34);padding-left:9px;color:var(--text)}
+.when-page .comparison-fields .zone-combobox>input::placeholder{color:#778196}
+.when-page .comparison-form>footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line);background:rgba(0,0,0,.14)}
+.when-page .comparison-form .button:disabled{cursor:not-allowed;opacity:.45}
+.when-page .toolbar-actions{align-self:center}
+@media (max-width:650px){
+  .when-page .comparison-fields{grid-template-columns:1fr 1.35fr}
+  .when-page .comparison-fields .source-location{grid-column:1/-1}
+  .when-page .comparison-dialog{width:calc(100vw - 16px)}
+  .when-page .comparison-form>header,.when-page .comparison-fields,.when-page .comparison-form>footer{padding-inline:14px}
+}
+
+/* Per-user row display controls keep the grid compact while allowing labels
+   to describe people or teams without changing the underlying place. */
+.when-page .display-dialog{width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid rgba(227,197,131,.3);border-radius:8px;background:#101520;padding:0;color:var(--text);box-shadow:0 30px 90px rgba(0,0,0,.65)}
+.when-page .display-dialog::backdrop{background:rgba(4,6,10,.76);backdrop-filter:blur(3px)}
+.when-page .display-form>header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 14px;border-bottom:1px solid var(--line)}
+.when-page .display-form>header>div{display:grid;gap:4px}
+.when-page .display-form>header span{color:rgba(227,197,131,.74);font:10px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
+.when-page .display-form h2{margin:0;color:#f4ead4;font:20px/1.2 Marcellus,serif}
+.when-page .display-form-body{display:grid;gap:20px;padding:18px}
+.when-page .display-form fieldset{min-width:0;margin:0;padding:0;border:0}
+.when-page .display-form legend{margin-bottom:10px;color:#f4ead4;font-size:13px;font-weight:650}
+.when-page .display-form fieldset>p{margin:-4px 0 12px;color:var(--muted);font-size:12px;line-height:1.4}
+.when-page .display-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.when-page .display-options label{display:flex;align-items:center;gap:9px;min-height:38px;padding:8px 10px;background:rgba(255,255,255,.025);color:#cbd2df;font-size:12px}
+.when-page .display-options label:hover{background:rgba(227,197,131,.06)}
+.when-page .display-options input{width:15px;height:15px;margin:0;padding:0;accent-color:var(--gold)}
+.when-page .custom-labels{display:grid;gap:7px}
+.when-page .custom-labels>label{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,240px);align-items:center;gap:14px;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:rgba(255,255,255,.02)}
+.when-page .custom-labels label>span{display:grid;gap:3px;min-width:0}
+.when-page .custom-labels strong{overflow:hidden;color:#e5e9f1;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.when-page .custom-labels small{overflow:hidden;color:var(--muted);font:10px/1.2 ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap}
+.when-page .custom-labels input{width:100%;height:32px}
+.when-page .display-form>footer{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--line);background:rgba(0,0,0,.14)}
+@media (max-width:650px){
+  .when-page .display-dialog{width:calc(100vw - 16px)}
+  .when-page .display-form>header,.when-page .display-form-body,.when-page .display-form>footer{padding-inline:14px}
+  .when-page .display-options{grid-template-columns:1fr}
+  .when-page .custom-labels>label{grid-template-columns:1fr}
+  .when-page .custom-labels input{width:100%}
+}
+
+.when-page .display-dialog{width:min(560px,calc(100vw - 32px))}
+.when-page .edit-label{width:20px;height:20px;flex:0 0 auto;color:#8290a3}
+.when-page .edit-label:hover{background:#e8eef5;color:#315b8b}
+.when-page .label-editor{display:flex;align-items:center;gap:2px;min-width:0;flex:1}
+.when-page .label-editor input{width:100%;min-width:0;height:27px;border-color:#9cadc2;background:#fff;color:#172233;padding-inline:7px;font-size:12px}
+.when-page .label-editor .icon-button{width:21px;height:21px;flex:0 0 auto;color:#536985}
+.when-page .label-editor .icon-button:hover{background:#e5edf6;color:#244f80}
+@media (max-width:650px){.when-page .display-dialog{width:calc(100vw - 16px)}}
+
+.when-page .zone-results>button{grid-template-columns:18px minmax(0,1fr);column-gap:7px;align-items:center}
+.when-page .zone-result-icon{display:grid;grid-row:1;grid-column:1;place-items:center;color:#5b82ad}
+.when-page .zone-result-icon.is-timezone{color:#9b7c42}
+.when-page .zone-result-copy{display:grid;grid-row:1;grid-column:2;gap:2px;min-width:0}
+.when-page .zone-results .zone-result-copy strong{overflow:hidden;color:#263247;font-size:12px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.when-page .zone-results .zone-result-copy span{overflow:hidden;color:#718097;font:10px/1.2 ui-monospace,monospace;text-overflow:ellipsis;white-space:nowrap}
+
+.when-page .planner-footer{min-height:44px;padding:7px 16px}
+.when-page .footer-context{display:flex;align-items:center;gap:14px;min-width:0}
+.when-page .footer-hint{color:#55657c;font-size:10.5px;white-space:nowrap}
+.when-page .grid-legend{flex-wrap:nowrap;gap:4px 10px;margin-top:0;white-space:nowrap}
+.when-page .grid-legend span{gap:4px}
+.when-page .grid-legend i{width:9px;height:9px}
+@media (max-width:850px){
+  .when-page .footer-context{flex-wrap:wrap;gap:5px 14px}
+  .when-page .grid-legend{flex-wrap:wrap;white-space:normal}
+}

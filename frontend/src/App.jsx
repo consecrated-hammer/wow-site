@@ -41,6 +41,7 @@ import {
 } from "@floating-ui/react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Copy, Database, ExternalLink, Info, Palette, Pencil, Plug, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { tracks, trackSources } from "./season.js";
+import When from "./when/When.jsx";
 
 const api = async (path, options = {}) => {
   const response = await fetch(path, {
@@ -288,7 +289,7 @@ function PalettePicker() {
   );
 }
 
-function Shell({ children, right = null }) {
+export function Shell({ children, right = null }) {
   return (
     <>
       <header className="site-nav">
@@ -296,6 +297,7 @@ function Shell({ children, right = null }) {
           <span className="site-wordmark">
             CONSECRATED HAMMER
           </span>
+          <NavLink to="/when">When</NavLink>
           <NavLink to="/tracks">Upgrade tracks</NavLink>
           <NavLink to="/achievements">Achievement tracker</NavLink>
           <NavLink to="/hammerlink">HammerLink</NavLink>
@@ -2909,6 +2911,7 @@ function Tracker() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/when" element={<When />} />
       <Route path="/tracks" element={<Tracks />} />
       <Route path="/achievements" element={<Tracker />} />
       <Route path="/hammerlink" element={<HammerLinkImport />} />
