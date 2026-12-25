@@ -16,9 +16,9 @@
     "lucide-react": "^1.32.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.3",
-    "react-router-dom": "^7.14.1",
+    "react-router-dom": "^7.18.7",
     "suncalc": "^2.0.2",
-    "vite": "^8.0.8"
+    "vite": "^8.4.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
