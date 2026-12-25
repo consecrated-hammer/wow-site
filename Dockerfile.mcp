@@ -11,6 +11,9 @@ RUN pip install --no-cache-dir -r /app/requirements-mcp.txt
 
 COPY mcp_server.py /app/mcp_server.py
 COPY achievement_tracker.py /app/achievement_tracker.py
+COPY hammerlink_storage.py /app/hammerlink_storage.py
+COPY hammerlink_quests.py /app/hammerlink_quests.py
+COPY hammerlink_achievements.py /app/hammerlink_achievements.py
 RUN mkdir -p /data && chown -R 1000:1000 /app /data
 
 USER 1000:1000

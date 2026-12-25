@@ -11,6 +11,9 @@ COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY achievement_tracker.py ./achievement_tracker.py
+COPY hammerlink_storage.py /app/hammerlink_storage.py
+COPY hammerlink_quests.py /app/hammerlink_quests.py
+COPY hammerlink_achievements.py ./hammerlink_achievements.py
 COPY when_store.py ./when_store.py
 COPY scripts/sync-wowhead-achievement-releases.py ./scripts/sync-wowhead-achievement-releases.py
 COPY scripts/build_place_index.py ./build_place_index.py

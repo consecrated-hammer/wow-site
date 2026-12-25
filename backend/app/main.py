@@ -15,6 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from achievement_tracker import AchievementTracker
+from hammerlink_storage import validate_storage
+from hammerlink_quests import validate_quest_history
+from hammerlink_achievements import validate_achievements
 from when_store import WhenPreferences, WhenStore
 
 STATIC_DIR = Path(os.environ.get("WOW_WEB_STATIC_DIR", "/app/static"))
@@ -25,8 +28,10 @@ WHEN = WhenStore(
 )
 BLIZZARD_UPSTREAM_URL = os.environ.get("WOW_BLIZZARD_UPSTREAM_URL", "http://wow-site").rstrip("/")
 app = FastAPI(title="Consecrated Hammer", docs_url=None, redoc_url=None)
-HAMMERLINK_MAX_EXPORT_CHARS = 262_144
-HAMMERLINK_MAX_ADAPTER_RESPONSE_BYTES = 6 * 1024 * 1024
+# Printable payload plus the HL1 prefix; aligned with Node HAMMERLINK_LIMITS.
+HAMMERLINK_MAX_EXPORT_CHARS = 4 * 1024 * 1024 + 4
+# Room for the validated snapshot, expanded Housing rows and response metadata.
+HAMMERLINK_MAX_ADAPTER_RESPONSE_BYTES = 40 * 1024 * 1024
 
 
 def actor(subject: str | None) -> str | None:
@@ -395,6 +400,37 @@ def hammerlink_import_detail(character_id: int, x_auth_request_sub: str | None =
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
+@app.get("/api/hammerlink/achievements/{character_id}")
+def hammerlink_achievement_detail(character_id: int, completion: str = "all", categoryIds: str = "", query: str = "", offset: int = 0, limit: int = 50,
+                                 includeCriteria: bool = True, x_auth_request_sub: str | None = Header(default=None), remote_user: str | None = Header(default=None, alias="Remote-User")) -> dict:
+    user = request_actor(x_auth_request_sub, remote_user)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to view your achievement import.")
+    try:
+        categories = [int(value) for value in categoryIds.split(",") if value] if categoryIds else []
+        return TRACKER.hammerlink_achievements(user, character_id, completion=completion, category_ids=categories, query=query,
+                                             offset=offset, limit=limit, include_criteria=includeCriteria)
+    except ValueError as error:
+        code = 404 if str(error).startswith("Achievement import was not found") else 400
+        raise HTTPException(status_code=code, detail=str(error)) from error
+
+
+@app.get("/api/hammerlink/quest-history/{character_id}")
+def hammerlink_quest_history_detail(character_id: int, query: str = "", questIds: str = "", offset: int = 0, limit: int = 50,
+                                   snapshotId: str | None = None, x_auth_request_sub: str | None = Header(default=None), remote_user: str | None = Header(default=None, alias="Remote-User")) -> dict:
+    user = request_actor(x_auth_request_sub, remote_user)
+    if not user:
+        raise HTTPException(status_code=401, detail="Sign in to view your quest history.")
+    try:
+        if len(questIds) > 1200 or questIds.count(",") >= 64 or len(query) > 200:
+            raise ValueError("Quest history filters exceed their size limits")
+        ids = [int(value) for value in questIds.split(",") if value] if questIds else []
+        return TRACKER.hammerlink_quest_history(user, character_id, query=query, quest_ids=ids, offset=offset, limit=limit, snapshot_id=snapshotId)
+    except ValueError as error:
+        code = 404 if str(error).startswith("Quest history import was not found") else 409 if "snapshot changed" in str(error) else 400
+        raise HTTPException(status_code=code, detail=str(error)) from error
+
+
 @app.post("/api/hammerlink/imports")
 def save_hammerlink_import(change: HammerLinkImportRequest, x_auth_request_sub: str | None = Header(default=None), remote_user: str | None = Header(default=None, alias="Remote-User")) -> dict:
     user = request_actor(x_auth_request_sub, remote_user)
@@ -406,6 +442,16 @@ def save_hammerlink_import(change: HammerLinkImportRequest, x_auth_request_sub: 
     character = parsed.get("character") or {}
     if not isinstance(snapshot, dict) or not lookup.get("region") or not character.get("name") or not character.get("realm"):
         raise HTTPException(status_code=502, detail="HammerLink parser returned an incomplete snapshot.")
+    try:
+        validate_storage(snapshot)
+        if 'questHistory' in snapshot:
+            validate_quest_history(snapshot['questHistory'], snapshot['capturedAt'])
+        if 'achievements' in snapshot:
+            if snapshot['achievements'] is None:
+                raise ValueError('HammerLink achievements must be an object')
+            validate_achievements(snapshot['achievements'], snapshot['capturedAt'])
+    except (ValueError, KeyError, TypeError) as error:
+        raise HTTPException(status_code=422, detail="HammerLink storage, history or achievement section is invalid.") from error
     saved_character = TRACKER.add_character({
         "region": lookup["region"], "realm": character["realm"], "realmSlug": lookup.get("realm"),
         # An HL1 export identifies the user's storage key, but it is not an
