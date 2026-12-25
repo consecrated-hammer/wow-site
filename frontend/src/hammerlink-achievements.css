@@ -1,0 +1,9 @@
+.hammerlink-achievements { padding: 1rem; overflow-wrap: anywhere; }
+.hammerlink-achievements p { line-height: 1.6; }
+.hammerlink-achievement-filters, .hammerlink-achievement-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin: 1rem 0; }
+.hammerlink-achievement-filters label { display: grid; gap: .4rem; max-width: 100%; }
+.hammerlink-achievement-filters select { max-width: 100%; padding: .5rem; background: var(--surface, #151c29); color: inherit; border: 1px solid #526078; border-radius: .4rem; }
+.hammerlink-achievement-row { padding: .75rem 0; border-top: 1px solid #526078; }
+.hammerlink-achievement-row summary { cursor: pointer; line-height: 1.6; }
+.hammerlink-achievement-row li { margin: .5rem 0; }
+.hammerlink-achievement-pagination button { padding: .5rem 1rem; }

@@ -1,0 +1,105 @@
+{
+  "absenceMeans": "unknown_never_completed",
+  "available": true,
+  "capturedAt": 1787200000,
+  "categories": [
+    {
+      "id": 168,
+      "name": "Dungeons & Raids",
+      "parentID": -1
+    },
+    {
+      "id": 900,
+      "name": "Test raids",
+      "parentID": 168
+    }
+  ],
+  "changedDuringCollection": false,
+  "collectionFinishedAt": 1787200000,
+  "collectionStartedAt": 1787200000,
+  "completionBasis": "client_account_completion",
+  "coverage": "partial_client_enumeration",
+  "criteriaCompletionBasis": "client_reported_scope_unknown",
+  "entries": [
+    {
+      "accountWide": true,
+      "achievementID": 12345,
+      "categoryID": 900,
+      "categoryName": "Test raids",
+      "categoryPath": [
+        {
+          "id": 900,
+          "name": "Test raids",
+          "parentID": 168
+        },
+        {
+          "id": 168,
+          "name": "Dungeons & Raids",
+          "parentID": -1
+        }
+      ],
+      "categoryPathComplete": true,
+      "characterCompletionState": "incomplete",
+      "completed": false,
+      "completedByCharacter": false,
+      "completionState": "incomplete",
+      "criteria": [
+        {
+          "assetID": 55,
+          "available": true,
+          "completed": false,
+          "completionState": "incomplete",
+          "criteriaID": 789,
+          "criteriaType": 0,
+          "current": 0,
+          "description": "Missing boss",
+          "index": 1,
+          "progressText": "0/1",
+          "rawFlags": 0,
+          "required": 1
+        }
+      ],
+      "criteriaAvailable": true,
+      "criteriaTotal": 1,
+      "criteriaTruncated": false,
+      "description": "Fixture",
+      "featOfStrength": false,
+      "hiddenWhenIncomplete": false,
+      "legacy": false,
+      "name": "Unfinished test raid",
+      "ownership": "account_wide_warband",
+      "parentCategoryID": 168,
+      "parentCategoryName": "Dungeons & Raids",
+      "rawFlags": 131072
+    }
+  ],
+  "failedAchievements": [],
+  "failedCategories": [],
+  "filters": {
+    "categoryIDs": [],
+    "expansionCategoryIDs": [],
+    "scope": "dungeons"
+  },
+  "hiddenCoverage": "not_guaranteed",
+  "limits": {
+    "achievements": 8192,
+    "calls": 100000,
+    "categories": 1024,
+    "criteria": 32768,
+    "criteriaPerAchievement": 256
+  },
+  "schemaVersion": 1,
+  "scope": "client_enumerable_personal_achievements",
+  "summary": {
+    "achievementFailures": 0,
+    "complete": 0,
+    "criteriaExported": 1,
+    "criteriaFailures": 0,
+    "excludedComplete": 0,
+    "exported": 1,
+    "incomplete": 1,
+    "unknown": 0
+  },
+  "truncated": false,
+  "truncationReasons": []
+}

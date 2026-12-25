@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { deflateRawSync } from 'node:zlib';
 import test from 'node:test';
-import { HammerLinkImportError, parseHammerLinkExport } from '../lib/hammerlink-import.mjs';
+import { HAMMERLINK_LIMITS, HammerLinkImportError, parseHammerLinkExport } from '../lib/hammerlink-import.mjs';
+import { largeAchievementSnapshot } from './fixtures/hammerlink-large.mjs';
 
 const now = Date.UTC(2026, 7, 17, 6, 0, 0);
 const fixturePath = new URL('./fixtures/hammerlink-valid.hl1', import.meta.url);
@@ -33,6 +34,73 @@ function exportSnapshot(snapshot) {
   return `HL1:${encodeForPrint(deflateRawSync(JSON.stringify(snapshot), { level: 9 }))}`;
 }
 
+test('full achievement and criteria capture fits the raised envelope', () => {
+  const snapshot = largeAchievementSnapshot(now / 1000);
+  const jsonBytes = Buffer.byteLength(JSON.stringify(snapshot));
+  const exported = exportSnapshot(snapshot);
+  assert.ok(jsonBytes > 2 * 1024 * 1024 && jsonBytes <= HAMMERLINK_LIMITS.maxDecompressedBytes);
+  assert.ok(exported.length - 4 > 262_144 && exported.length - 4 <= HAMMERLINK_LIMITS.maxEncodedLength);
+  const parsed = parseHammerLinkExport(exported, { now });
+  assert.equal(parsed.achievements.entries.length, 8192);
+  assert.equal(parsed.achievements.summary.criteriaExported, 32768);
+  assert.equal(parsed.achievements.truncated, false);
+});
+
+test('raised encoded and decompressed limits still reject oversized exports', () => {
+  assert.throws(() => parseHammerLinkExport(`HL1:${'a'.repeat(HAMMERLINK_LIMITS.maxEncodedLength + 1)}`, { now }), (error) => error.code === 'too-large');
+  const exported = exportSnapshot({ padding: 'x'.repeat(HAMMERLINK_LIMITS.maxDecompressedBytes) });
+  assert.throws(() => parseHammerLinkExport(exported, { now }), (error) => error.code === 'too-large');
+});
+
+test('achievement schema preserves authoritative false and zero, account/character distinction and unknown', async () => {
+  const section = JSON.parse(await readFile(new URL('./fixtures/hammerlink-achievements.json', import.meta.url), 'utf8'));
+  const snapshot = parseHammerLinkExport(await fixture(), { now });
+  snapshot.format = 3;
+  section.capturedAt = snapshot.capturedAt;
+  section.collectionStartedAt = snapshot.capturedAt;
+  section.collectionFinishedAt = snapshot.capturedAt;
+  snapshot.achievements = section;
+  snapshot.exportOptions = { achievements: true };
+  const parsed = parseHammerLinkExport(exportSnapshot(snapshot), { now });
+  assert.equal(parsed.achievements.entries[0].completed, false);
+  assert.equal(parsed.achievements.entries[0].criteria[0].current, 0);
+  section.entries[0].completed = true;
+  section.entries[0].completionState = 'complete';
+  section.summary.complete = 1; section.summary.incomplete = 0;
+  const completed = parseHammerLinkExport(exportSnapshot(snapshot), { now }).achievements.entries[0];
+  assert.equal(completed.completedByCharacter, false);
+  delete section.entries[0].completed;
+  section.entries[0].completionState = 'unknown';
+  section.summary.complete = 0; section.summary.unknown = 1;
+  assert.equal(parseHammerLinkExport(exportSnapshot(snapshot), { now }).achievements.entries[0].completionState, 'unknown');
+});
+
+test('rejects malformed achievement evidence before storage', async () => {
+  const base = parseHammerLinkExport(await fixture(), { now });
+  const section = JSON.parse(await readFile(new URL('./fixtures/hammerlink-achievements.json', import.meta.url), 'utf8'));
+  section.capturedAt = base.capturedAt;
+  section.collectionStartedAt = base.capturedAt;
+  section.collectionFinishedAt = base.capturedAt;
+  for (const mutate of [
+    (s) => { s.schemaVersion = 2; },
+    (s) => { s.entries[0].completed = 'false'; },
+    (s) => { s.entries[0].completionState = 'complete'; },
+    (s) => { s.entries.push(s.entries[0]); },
+    (s) => { s.summary.incomplete = 0; },
+    (s) => { s.entries[0].criteria[0].current = -1; },
+    (s) => { s.entries[0].criteria[0].completed = null; },
+    (s) => { s.entries[0].ownership = 'character_specific'; },
+    (s) => { s.entries[0].criteria = Array(257).fill(s.entries[0].criteria[0]); },
+    (s) => { s.categories = Array(1025).fill(s.categories[0]); },
+    (s) => { s.absenceMeans = 'complete'; },
+    (s) => { s.capturedAt = base.capturedAt + 301; },
+  ]) {
+    const changed = structuredClone(section); mutate(changed);
+    assert.throws(() => parseHammerLinkExport(exportSnapshot({ ...base, format: 3, achievements: changed }), { now }), (error) => error.code === 'invalid-schema');
+  }
+  assert.throws(() => parseHammerLinkExport(exportSnapshot({ ...base, exportOptions: { achievements: 1 } }), { now }), /Export option achievements/);
+});
+
 test('decodes and validates a controlled HammerLink HL1 export', async () => {
   const snapshot = parseHammerLinkExport(await fixture(), { now });
   assert.equal(snapshot.format, 1);
@@ -40,6 +108,17 @@ test('decodes and validates a controlled HammerLink HL1 export', async () => {
   assert.equal(snapshot.character.realm, "Dath'Remar");
   assert.equal(snapshot.equipment[0].slot, 'HEAD');
   assert.equal(snapshot.vault.activities[0].progress, 4);
+});
+
+test('accepts bounded observed client provenance without changing the HL1 envelope', async () => {
+  const snapshot = parseHammerLinkExport(await fixture(), { now });
+  snapshot.format = 3;
+  snapshot.client = { projectID: 1, tocVersion: 16001, version: '1.60.1', build: '69893' };
+  const decoded = parseHammerLinkExport(exportSnapshot(snapshot), { now });
+  assert.deepEqual(decoded.client, snapshot.client);
+
+  snapshot.client.tocVersion = '16001';
+  assert.throws(() => parseHammerLinkExport(exportSnapshot(snapshot), { now }), /Client TOC version/);
 });
 
 for (const [name, mutate, code] of [

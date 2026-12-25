@@ -9,7 +9,7 @@ import { createGuidanceService } from './lib/guidance.mjs';
 import { PROVENANCE } from './lib/providers.mjs';
 import { greatVaultProgress, raidProgress } from './lib/vault.mjs';
 import { createMetaBuilds } from './lib/meta-builds.mjs';
-import { HammerLinkImportError, parseHammerLinkExport } from './lib/hammerlink-import.mjs';
+import { HAMMERLINK_LIMITS, HammerLinkImportError, parseHammerLinkExport } from './lib/hammerlink-import.mjs';
 import { buildMythicPlanner } from './lib/mythic-planner.mjs';
 
 const SITE_ROOT = resolve(fileURLToPath(new URL('./site/', import.meta.url)));
@@ -144,10 +144,24 @@ async function readJsonBody(request, maximumBytes = 70_000) {
 }
 
 const HAMMERLINK_REGIONS = Object.freeze({ 1: 'us', 2: 'kr', 3: 'eu', 4: 'tw' });
+function hammerLinkRegion(snapshot) {
+  const liveRegion = HAMMERLINK_REGIONS[snapshot.character.region];
+  if (liveRegion) return { region: liveRegion, source: 'client_region' };
+
+  // Forever beta reports a non-live region value. Its beta realms are not
+  // available through Blizzard's live APIs, but a private export still needs a
+  // stable account-scoped storage key. Keep this exception strictly bounded to
+  // the observed provisional client signature.
+  const client = snapshot.client;
+  if (client?.projectID === 1 && client?.tocVersion === 16001) {
+    return { region: 'us', source: 'forever_beta_fallback' };
+  }
+  throw new HttpError(400, 'unsupported_region', 'This HammerLink export has an unsupported region.');
+}
+
 async function importHammerLink(request) {
-  // Format 3 can carry a complete large Housing Catalog in one paste. Keep
-  // this request bound just above the decoder's 256 KiB printable envelope.
-  const body = await readJsonBody(request, 280_000);
+  // Allow the printable payload, HL1 prefix and JSON request envelope.
+  const body = await readJsonBody(request, HAMMERLINK_LIMITS.maxEncodedLength + 16 * 1024);
   if (!body || typeof body.export !== 'string') throw new HttpError(400, 'invalid_import', 'Paste a HammerLink export.');
   let snapshot;
   try { snapshot = parseHammerLinkExport(body.export); }
@@ -155,11 +169,11 @@ async function importHammerLink(request) {
     if (error instanceof HammerLinkImportError) throw new HttpError(400, error.code, error.message);
     throw error;
   }
-  const region = HAMMERLINK_REGIONS[snapshot.character.region];
-  if (!region) throw new HttpError(400, 'unsupported_region', 'This HammerLink export has an unsupported region.');
+  const region = hammerLinkRegion(snapshot);
   return {
     provenance: 'in_game_export',
-    lookup: { region, realm: normaliseRealm(snapshot.character.realm), name: normaliseCharacter(snapshot.character.name) },
+    lookup: { region: region.region, realm: normaliseRealm(snapshot.character.realm), name: normaliseCharacter(snapshot.character.name) },
+    regionSource: region.source,
     capturedAt: new Date(snapshot.capturedAt * 1000).toISOString(),
     character: snapshot.character,
     equipmentCount: snapshot.equipment?.length ?? 0,

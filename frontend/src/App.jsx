@@ -41,6 +41,10 @@ import {
 } from "@floating-ui/react";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Copy, Database, ExternalLink, Info, Palette, Pencil, Plug, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { tracks, trackSources } from "./season.js";
+import When from "./when/When.jsx";
+import HammerLinkStorage from "./HammerLinkStorage.jsx";
+import HammerLinkQuests from "./HammerLinkQuests.jsx";
+import HammerLinkAchievements from "./HammerLinkAchievements.jsx";
 
 const api = async (path, options = {}) => {
   const response = await fetch(path, {
@@ -288,7 +292,7 @@ function PalettePicker() {
   );
 }
 
-function Shell({ children, right = null }) {
+export function Shell({ children, right = null }) {
   return (
     <>
       <header className="site-nav">
@@ -296,6 +300,7 @@ function Shell({ children, right = null }) {
           <span className="site-wordmark">
             CONSECRATED HAMMER
           </span>
+          <NavLink to="/when">When</NavLink>
           <NavLink to="/tracks">Upgrade tracks</NavLink>
           <NavLink to="/achievements">Achievement tracker</NavLink>
           <NavLink to="/hammerlink">HammerLink</NavLink>
@@ -329,11 +334,14 @@ const mcpCapabilityGroups = [
     ],
   },
   {
-    title: "HammerLink inventory",
+    title: "HammerLink inventory and achievements",
     note: "Private in-game snapshots belonging to the signed-in account. Read-only.",
     tools: [
       ["list_character_inventories", "List characters with saved HammerLink snapshots."],
-      ["get_character_inventory", "Latest gear, bags, exact Vault state, currencies, owned decor and current quest log."],
+      ["get_character_inventory", "Latest gear, bags, exact Vault state, currencies, owned decor, current quest log and storage summaries."],
+      ["get_character_storage_snapshot", "Saved bank, Warband Bank, guild bank and legacy void-storage items, with observation times and partial coverage."],
+      ["get_character_quest_history_snapshot", "Read private completed quest flags, with search and pagination. Missing IDs remain unknown."],
+      ["get_character_achievement_snapshot", "Read private in-game achievement states and criteria for planning. Missing achievements remain unknown."],
     ],
   },
   {
@@ -358,6 +366,7 @@ const mcpCapabilityGroups = [
 ];
 
 const mcpSuggestedPrompts = [
+  "Use get_character_achievement_snapshot for my HammerLink import and read every page. Build a Dungeons & Raids achievement plan by expansion from explicitly incomplete achievements and criteria. Keep missing and unknown achievements unverified, then research mechanics and group requirements.",
   "Using my latest HammerLink import, summarise my Great Vault progress and tell me what is still needed before reset.",
   "List my HammerLink characters, use the latest inventory for the one I name, and show capped currencies from lowest to highest upgrade tier.",
   "Audit my equipped gear. Keep Blizzard facts separate from ClassCodex recommendations and observed community builds.",
@@ -439,7 +448,7 @@ function McpGuide() {
 
           <details className="mcp-capabilities">
             <summary>
-              <span><Plug size={17} aria-hidden="true" /><strong>Tools and capabilities</strong><small>26 canonical tools</small></span>
+              <span><Plug size={17} aria-hidden="true" /><strong>Tools and capabilities</strong><small>{mcpCapabilityGroups.reduce((count, group) => count + group.tools.length, 0)} canonical tools</small></span>
               <ChevronDown size={17} aria-hidden="true" />
             </summary>
             <div className="mcp-capability-groups">{mcpCapabilityGroups.map((group) => <section key={group.title}>
@@ -639,7 +648,7 @@ function HammerLinkImport() {
   }).filter((line) => line.recipes.length), [professionLines, normalisedQuery]);
   const filteredVaultActivities = useMemo(() => vaultActivities.filter((item) => hammerLinkSearchMatches(item, normalisedQuery)), [vaultActivities, normalisedQuery]);
   const talentMatches = !normalisedQuery || hammerLinkSearchMatches(snapshot?.talents || {}, normalisedQuery);
-  const countSummary = (filtered, total, noun) => normalisedQuery ? `${filtered} of ${total} ${noun}` : `${total} ${noun}`;
+  const countSummary = (filtered, total, noun) => normalisedQuery ? `${filtered.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${noun}` : `${total.toLocaleString("en-US")} ${noun}`;
   return (
     <Shell>
       <main className="hammerlink-page">
@@ -676,28 +685,33 @@ function HammerLinkImport() {
             {!busy && detail && snapshot && <>
               <header className="hammerlink-character-header">
                 <div><span className="ledger-eyebrow">IN-GAME EXPORT</span><h2>{character?.name}</h2><p>{character?.realm} · Level {character?.level || "—"} {String(character?.class || "").replaceAll("_", " ")}</p></div>
-                <div><span>Captured <strong>{hammerLinkDate(detail.capturedAt)}</strong></span><span>Imported <strong>{hammerLinkDate(detail.importedAt)}</strong></span></div>
+                <div><span>Captured <strong>{hammerLinkDate(detail.capturedAt)}</strong></span><span>Imported <strong>{hammerLinkDate(detail.importedAt)}</strong></span><span>HL1 format {snapshot.format} · HammerLink {snapshot.addonVersion || "version unavailable"}</span></div>
               </header>
 
               <div className="hammerlink-summary-grid">
-                <article><span>Equipped</span><strong>{detail.equipmentCount}</strong><small>{detail.equippedItemLevel != null ? `Item level ${Math.round(detail.equippedItemLevel)}` : "Exact item links"}</small></article>
-                <article><span>Bag items</span><strong>{detail.bagItemCount}</strong><small>Occupied slots scanned</small></article>
-                <article><span>Great Vault</span><strong>{detail.vaultActivityCount}</strong><small>Activity rows captured</small></article>
+                <article><span>Equipped</span><strong>{detail.equipmentCount.toLocaleString("en-US")}</strong><small>{detail.equippedItemLevel != null ? `Item level ${Math.round(detail.equippedItemLevel)}` : "Exact item links"}</small></article>
+                <article><span>Bag items</span><strong>{detail.bagItemCount.toLocaleString("en-US")}</strong><small>Occupied slots scanned</small></article>
+                <article><span>Great Vault</span><strong>{detail.vaultActivityCount.toLocaleString("en-US")}</strong><small>Activity rows captured</small></article>
                 <article><span>Talents</span><strong>{detail.hasTalentImport ? "Yes" : "—"}</strong><small>{detail.hasTalentImport ? "Active loadout captured" : "Not available"}</small></article>
-                <article><span>Currency caps</span><strong>{detail.currencyCapCount ?? currencyCaps.length}</strong><small>Crests and other limits</small></article>
-                <article><span>Currencies</span><strong>{detail.currencyCount ?? currencyEntries.length}</strong><small>Current wallet entries</small></article>
-                <article><span>Reputations</span><strong>{detail.reputationCount ?? reputationEntries.length}</strong><small>Visible faction standings</small></article>
-                <article><span>Housing decor</span><strong>{detail.decorItemCount ?? decorItems.length}</strong><small>Owned catalog entries</small></article>
-                <article><span>Quest log</span><strong>{detail.questLogCount ?? questEntries.length}</strong><small>Current active quests</small></article>
-                <article><span>Current spells</span><strong>{detail.currentSpellCount ?? currentSpells.length}</strong><small>Client-exposed spellbook</small></article>
-                <article><span>Profession entries</span><strong>{detail.professionRecipeCount ?? professionRecipeCount}</strong><small>{detail.professionSkillLineCount ?? professionLines.length} cached skill lines</small></article>
+                <article><span>Currency caps</span><strong>{(detail.currencyCapCount ?? currencyCaps.length).toLocaleString("en-US")}</strong><small>Crests and other limits</small></article>
+                <article><span>Currencies</span><strong>{(detail.currencyCount ?? currencyEntries.length).toLocaleString("en-US")}</strong><small>Current wallet entries</small></article>
+                <article><span>Reputations</span><strong>{(detail.reputationCount ?? reputationEntries.length).toLocaleString("en-US")}</strong><small>Visible faction standings</small></article>
+                <article><span>Housing decor</span><strong>{(detail.decorItemCount ?? decorItems.length).toLocaleString("en-US")}</strong><small>Owned catalog entries</small></article>
+                <article><span>Completed quests</span><strong>{(snapshot.questHistory?.summary?.exported ?? 0).toLocaleString("en-US")}</strong><small>Client completion flags</small></article>
+                <article><span>Quest log</span><strong>{(detail.questLogCount ?? questEntries.length).toLocaleString("en-US")}</strong><small>Current active quests</small></article>
+                <article><span>Current spells</span><strong>{(detail.currentSpellCount ?? currentSpells.length).toLocaleString("en-US")}</strong><small>Client-exposed spellbook</small></article>
+                <article><span>Profession entries</span><strong>{(detail.professionRecipeCount ?? professionRecipeCount).toLocaleString("en-US")}</strong><small>{(detail.professionSkillLineCount ?? professionLines.length).toLocaleString("en-US")} cached skill lines</small></article>
               </div>
 
-              <label className="hammerlink-snapshot-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search this snapshot</span><input value={snapshotQuery} onChange={(event) => setSnapshotQuery(event.target.value)} placeholder="Search gear, bags, spells, currencies, reputations, decor, professions, quests, Vault or talents" />{snapshotQuery ? <button type="button" onClick={() => setSnapshotQuery("")} aria-label="Clear snapshot search"><X size={15} /></button> : null}</label>
+              <label className="hammerlink-snapshot-search"><Search size={16} aria-hidden="true" /><span className="sr-only">Search this snapshot</span><input value={snapshotQuery} onChange={(event) => setSnapshotQuery(event.target.value)} placeholder="Search gear, bags, banks, spells, currencies, reputations, decor, professions, quests, Vault or talents" />{snapshotQuery ? <button type="button" onClick={() => setSnapshotQuery("")} aria-label="Clear snapshot search"><X size={15} /></button> : null}</label>
 
               <HammerLinkSection eyebrow="CHARACTER GEAR" title="Currently equipped" summary={countSummary(filteredEquipment.length, snapshot.equipment?.length || 0, "items")}><HammerLinkGearTable items={filteredEquipment} /></HammerLinkSection>
+              <HammerLinkSection eyebrow="CLIENT ACHIEVEMENTS" title="Achievements for planning" summary={snapshot.achievements ? `${snapshot.achievements.summary.exported} exported` : "Not included"}>
+                <HammerLinkAchievements key={detail.importId} section={snapshot.achievements} query={snapshotQuery} />
+              </HammerLinkSection>
               <HammerLinkSection eyebrow="BAG SCAN" title="All items in bags" summary={countSummary(filteredBagEquipment.length, snapshot.bagEquipment?.length || 0, "items")} defaultOpen={false}><HammerLinkGearTable items={filteredBagEquipment} bagGear /></HammerLinkSection>
 
+              <HammerLinkStorage key={detail.importId} snapshot={snapshot} query={snapshotQuery} />
               <HammerLinkSection eyebrow="CURRENCY CAPS" title="Crests and capped currencies" summary={countSummary(filteredCurrencyCaps.length, currencyCaps.length, "records")}>
                 {filteredCurrencyCaps.length ? <div className="hammerlink-currency-list">{filteredCurrencyCaps.map((currency) => <div key={currency.currencyID}><strong>{currency.name}</strong><span>{currency.quantity ?? "—"} current</span><small>{hammerLinkCurrencyCapDetails(currency)}</small></div>)}</div> : <p className="hammerlink-empty-row">{normalisedQuery ? "No currency records match this search." : snapshot.exportOptions?.currencyCaps === false ? "Currency caps were excluded in this export." : "No capped currency records were available from the client."}</p>}
               </HammerLinkSection>
@@ -722,10 +736,14 @@ function HammerLinkImport() {
                 <p className="hammerlink-scope-note">Cached positive observations from Retail’s profession list, including recipes, gathering techniques and bonuses. Missing entries remain unknown; reopen a profession after learning something new.</p>
               </HammerLinkSection>
 
+              <HammerLinkSection eyebrow="COMPLETED QUEST HISTORY" title="Client completion flags" summary={`${(snapshot.questHistory?.summary?.exported ?? 0).toLocaleString("en-US")} flags`} defaultOpen={false}>
+                <HammerLinkQuests key={detail.importId} section={snapshot.questHistory} query={snapshotQuery} />
+              </HammerLinkSection>
+
               <HammerLinkSection eyebrow="CURRENT QUEST LOG" title="Active quests and objectives" summary={`${countSummary(filteredQuestEntries.length, questEntries.length, "quests")}${questLog?.truncated ? " · export limit reached" : ""}`}>
                 {filteredQuestEntries.length ? <div className="hammerlink-quest-list">{filteredQuestEntries.map((quest) => <article key={quest.questID}>
                   <header><div><strong>{quest.title}</strong><small>Quest #{quest.questID}{quest.tag?.name ? ` · ${quest.tag.name}` : ""}{quest.campaignID ? ` · Campaign ${quest.campaignID}` : ""}</small></div><span>{quest.isFailed ? "Failed" : quest.isComplete ? "Ready to turn in" : quest.isHidden ? "Hidden / background" : "In progress"}</span></header>
-                  {quest.objectives?.length ? <ul>{quest.objectives.map((objective, index) => <li key={`${quest.questID}-${index}`} className={objective.finished ? "is-complete" : ""}><span>{objective.text || "Objective progress"}</span>{objective.numRequired != null ? <small>{objective.numFulfilled ?? 0} / {objective.numRequired}</small> : null}</li>)}</ul> : <p>No objective rows were exposed by the client.</p>}
+                  {quest.objectives?.length ? <ul>{quest.objectives.map((objective, index) => <li key={`${quest.questID}-${index}`} className={objective.finished ? "is-complete" : ""}><span>{objective.text || "Objective progress"}</span>{objective.numRequired != null ? <small>{(objective.numFulfilled ?? 0).toLocaleString("en-US")} / {objective.numRequired.toLocaleString("en-US")}</small> : null}</li>)}</ul> : <p>No objective rows were exposed by the client.</p>}
                   <footer>{quest.suggestedGroup > 0 ? <span>Suggested group: {quest.suggestedGroup}</span> : null}{quest.waypoint ? <span>Map {quest.waypoint.mapID} · {Math.round(quest.waypoint.x * 100)}, {Math.round(quest.waypoint.y * 100)}</span> : null}{quest.timer ? <span>{Math.max(0, Math.round((quest.timer.totalSeconds - quest.timer.elapsedSeconds) / 60))} min remaining</span> : null}</footer>
                 </article>)}</div> : <p className="hammerlink-empty-row">{normalisedQuery ? "No quests match this search." : snapshot.exportOptions?.questLog === false ? "The quest log was excluded in this export." : questLog?.reason || "No current quest-log entries were available from the client."}</p>}
               </HammerLinkSection>
@@ -2909,6 +2927,7 @@ function Tracker() {
 export default function App() {
   return (
     <Routes>
+      <Route path="/when" element={<When />} />
       <Route path="/tracks" element={<Tracks />} />
       <Route path="/achievements" element={<Tracker />} />
       <Route path="/hammerlink" element={<HammerLinkImport />} />

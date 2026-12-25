@@ -10,11 +10,16 @@ import hashlib
 import re
 import sqlite3
 from datetime import UTC, datetime
+from contextlib import nullcontext, closing
 from pathlib import Path
 from typing import Any
+from hammerlink_storage import STORAGE_SCOPES, storage_summary, storage_page, validate_storage
+from hammerlink_quests import validate_quest_history, quest_summary, quest_page, QuestHistoryUnavailable, quest_log_snapshot, quest_progress, requested_quest_ids
+from hammerlink_achievements import achievement_page, achievement_summary, validate_achievements
 
 BLIZZARD_METADATA_VERSION = 4
-HAMMERLINK_MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
+# The parser accepts 32 MiB of JSON; storage also allows expanded Housing rows.
+HAMMERLINK_MAX_SNAPSHOT_BYTES = 40 * 1024 * 1024
 HAMMERLINK_HISTORY_PER_CHARACTER = 10
 HAMMERLINK_VAULT_ACTIVITY_TYPES = {
     1: 'Dungeons',
@@ -154,6 +159,21 @@ class AchievementTracker:
                 has_talent_import INTEGER NOT NULL, equipped_item_level REAL, overall_item_level REAL,
                 snapshot_json TEXT NOT NULL,
                 UNIQUE(user_id, character_id, payload_sha256)
+              );
+              CREATE TABLE IF NOT EXISTS user_achievement_snapshots (
+                user_id TEXT NOT NULL,
+                character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                captured_at INTEGER NOT NULL, imported_at TEXT NOT NULL,
+                format INTEGER NOT NULL, addon_version TEXT, section_json TEXT NOT NULL,
+                PRIMARY KEY(user_id, character_id)
+              );
+              CREATE TABLE IF NOT EXISTS user_quest_history_snapshots (
+                user_id TEXT NOT NULL,
+                character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+                captured_at INTEGER NOT NULL, imported_at TEXT NOT NULL,
+                format INTEGER NOT NULL, addon_version TEXT, section_json TEXT NOT NULL,
+                snapshot_id TEXT NOT NULL,
+                PRIMARY KEY(user_id, character_id)
               );
               CREATE TABLE IF NOT EXISTS tracker_events (
                 id INTEGER PRIMARY KEY, timestamp TEXT NOT NULL, actor TEXT, action TEXT NOT NULL,
@@ -447,6 +467,10 @@ class AchievementTracker:
             'currentSpellCount': len(current_spells) if isinstance(current_spells, list) else 0,
             'professionRecipeCount': profession_recipe_count,
             'professionSkillLineCount': len(profession_lines) if isinstance(profession_lines, list) else 0,
+            'achievements': achievement_summary(snapshot.get('achievements')),
+            'questHistory': quest_summary(snapshot.get('questHistory')),
+            'storage': {key: storage_summary(snapshot.get(key)) for key in STORAGE_SCOPES},
+            'questHistoryCount': len((snapshot.get('questHistory') or {}).get('entries', [])),
             'equippedItemLevel': row['equipped_item_level'],
             'overallItemLevel': row['overall_item_level'],
             'provenance': 'in_game_export',
@@ -512,6 +536,15 @@ class AchievementTracker:
         captured_at = snapshot.get('capturedAt')
         if not isinstance(captured_at, int) or captured_at < 1:
             raise ValueError('HammerLink capture time is invalid')
+        if 'achievements' in snapshot:
+            if snapshot['achievements'] is None:
+                raise ValueError('HammerLink achievements must be an object')
+            validate_achievements(snapshot['achievements'], captured_at)
+        if snapshot.get('addonVersion') is not None and (not isinstance(snapshot['addonVersion'], str) or len(snapshot['addonVersion']) > 128):
+            raise ValueError('HammerLink addon version is invalid')
+        if 'questHistory' in snapshot:
+            validate_quest_history(snapshot['questHistory'], captured_at)
+        validate_storage(snapshot)
         serialised = json.dumps(snapshot, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
         if len(serialised.encode('utf-8')) > HAMMERLINK_MAX_SNAPSHOT_BYTES:
             raise ValueError('HammerLink snapshot is too large')
@@ -540,6 +573,35 @@ class AchievementTracker:
                 "SELECT id FROM hammerlink_imports WHERE user_id=? AND character_id=? AND payload_sha256=?",
                 (user_id, character_id, payload_sha256),
             ).fetchone()['id']
+            quest_section = snapshot.get('questHistory')
+            if quest_section is not None:
+                section_json = json.dumps(quest_section, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+                snapshot_id = hashlib.sha256(section_json.encode('utf-8')).hexdigest()
+                db.execute("""
+                  INSERT INTO user_quest_history_snapshots
+                    (user_id,character_id,captured_at,imported_at,format,addon_version,section_json,snapshot_id)
+                  VALUES(?,?,?,?,?,?,?,?)
+                  ON CONFLICT(user_id,character_id) DO UPDATE SET
+                    captured_at=excluded.captured_at,imported_at=excluded.imported_at,
+                    format=excluded.format,addon_version=excluded.addon_version,
+                    section_json=excluded.section_json,snapshot_id=excluded.snapshot_id
+                  WHERE excluded.captured_at > user_quest_history_snapshots.captured_at
+                """, (user_id, character_id, quest_section['capturedAt'], stamp, snapshot.get('format', 0),
+                      snapshot.get('addonVersion'), section_json, snapshot_id))
+            section = snapshot.get('achievements')
+            if section is not None:
+                # Keep one coherent capture independent of inventory history.
+                # Absence in a filtered or truncated capture never implies completion.
+                db.execute("""
+                  INSERT INTO user_achievement_snapshots
+                    (user_id,character_id,captured_at,imported_at,format,addon_version,section_json)
+                  VALUES(?,?,?,?,?,?,?)
+                  ON CONFLICT(user_id,character_id) DO UPDATE SET
+                    captured_at=excluded.captured_at,imported_at=excluded.imported_at,
+                    format=excluded.format,addon_version=excluded.addon_version,section_json=excluded.section_json
+                  WHERE excluded.captured_at > user_achievement_snapshots.captured_at
+                """, (user_id, character_id, section['capturedAt'], stamp, snapshot.get('format', 0),
+                      snapshot.get('addonVersion'), json.dumps(section, ensure_ascii=False, separators=(',', ':'))))
             db.execute(
                 """DELETE FROM hammerlink_imports
                    WHERE user_id=? AND character_id=? AND id NOT IN (
@@ -569,7 +631,80 @@ class AchievementTracker:
               )
               ORDER BY hi.imported_at DESC,c.name COLLATE NOCASE
             """, (user_id,)).fetchall()
-            return {'imports': [self._hammerlink_summary(row) for row in rows]}
+            imports = [self._hammerlink_summary(row) for row in rows]
+            for item in imports:
+                evidence = db.execute('SELECT section_json FROM user_achievement_snapshots WHERE user_id=? AND character_id=?', (user_id, item['characterId'])).fetchone()
+                quest = db.execute('SELECT section_json,snapshot_id FROM user_quest_history_snapshots WHERE user_id=? AND character_id=?', (user_id, item['characterId'])).fetchone()
+                item['latestQuestHistoryCapture'] = {**quest_summary(json.loads(quest['section_json'])), 'snapshotId': quest['snapshot_id']} if quest else quest_summary(None)
+                item['latestAchievementCapture'] = achievement_summary(json.loads(evidence['section_json'])) if evidence else achievement_summary(None)
+            return {'imports': imports}
+
+    def hammerlink_achievements(self, user_id: str, character_id: int, **options: Any) -> dict[str, Any]:
+        """Private client evidence for planning, never shared Blizzard state."""
+        if not user_id:
+            raise ValueError('authentication is required to read achievement imports')
+        with self._connect() as db:
+            row = db.execute("""
+              SELECT s.*,c.name,c.realm,c.region FROM user_achievement_snapshots s
+              JOIN characters c ON c.id=s.character_id
+              JOIN user_characters uc ON uc.character_id=s.character_id AND uc.user_id=s.user_id
+              WHERE s.user_id=? AND s.character_id=?
+            """, (user_id, character_id)).fetchone()
+            if not row:
+                raise ValueError('Achievement import was not found for this account and character. Enable achievements in HammerLink and import again.')
+            section = json.loads(row['section_json'])
+            return {
+                **achievement_page(section, **options), 'characterId': character_id,
+                'character': {'name': row['name'], 'realm': row['realm'], 'region': row['region']},
+                'capturedAt': datetime.fromtimestamp(row['captured_at'], UTC).isoformat(),
+                'importedAt': row['imported_at'], 'format': row['format'], 'addonVersion': row['addon_version'],
+                'provenance': 'in_game_export',
+                'ageSeconds': max(0, int(datetime.now(UTC).timestamp()) - row['captured_at']),
+                'stale': datetime.now(UTC).timestamp() - row['captured_at'] > 31 * 86400,
+                'planningNote': 'Use explicit incomplete rows for client achievement planning. Unknown or absent achievements are unverified. Client completion is separate from completedByCharacter; criteria scope is client-reported and may be account-wide. Research mechanics and group requirements separately.',
+            }
+
+    def hammerlink_quest_history(self, user_id: str, character_id: int, *, snapshot_id: str | None = None, _db: sqlite3.Connection | None = None, **options: Any) -> dict[str, Any]:
+        if not user_id:
+            raise ValueError('authentication is required to read quest history')
+        if snapshot_id is not None and (not isinstance(snapshot_id, str) or len(snapshot_id) != 64):
+            raise ValueError('snapshotId must be a capture identifier returned by this reader')
+        if options.get('offset', 0) and not snapshot_id:
+            raise ValueError('snapshotId is required for subsequent pages')
+        with (nullcontext(_db) if _db is not None else self._connect()) as db:
+            row = db.execute("""
+              SELECT s.*,c.name,c.realm,c.region FROM user_quest_history_snapshots s
+              JOIN characters c ON c.id=s.character_id
+              WHERE s.user_id=? AND s.character_id=?
+            """, (user_id, character_id)).fetchone()
+            if not row:
+                raise QuestHistoryUnavailable('Quest history import was not found for this account and character. Enable quest history in HammerLink and import again.')
+            if snapshot_id is not None and snapshot_id != row['snapshot_id']:
+                raise ValueError('Quest history snapshot changed. Restart at offset 0 without snapshotId.')
+            section = json.loads(row['section_json'])
+            return {**quest_page(section, **options), 'snapshotId': row['snapshot_id'], 'characterId': character_id,
+                    'character': {'name': row['name'], 'realm': row['realm'], 'region': row['region']},
+                    'capturedAt': datetime.fromtimestamp(row['captured_at'], UTC).isoformat(),
+                    'importedAt': row['imported_at'], 'format': row['format'], 'addonVersion': row['addon_version'],
+                    'provenance': 'in_game_export',
+                    'ageSeconds': max(0, int(datetime.now(UTC).timestamp()) - row['captured_at']),
+                    'stale': datetime.now(UTC).timestamp() - row['captured_at'] > 31 * 86400,
+                    'currentQuestLogReader': 'get_character_quest_log_snapshot',
+                    'planningNote': 'Positive client completion flags only. Absent IDs are unknown. No completion dates, repeat counts or all-quest catalogue. Current quest log and ready-to-turn-in objectives are separate; repeatable quests can appear in both.'}
+
+    def hammerlink_quest_log(self, user_id: str, character_id: int, *, quest_ids=None) -> dict[str, Any]:
+        return quest_log_snapshot(self.hammerlink_import(user_id, character_id), quest_ids=quest_ids)
+
+    def hammerlink_quest_progress(self, user_id: str, character_id: int, *, quest_ids) -> dict[str, Any]:
+        ids = requested_quest_ids(quest_ids, required=True)
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            log = quest_log_snapshot(self.hammerlink_import(user_id, character_id, _db=db), quest_ids=ids)
+            try:
+                history = self.hammerlink_quest_history(user_id, character_id, quest_ids=ids, limit=64, _db=db)
+            except QuestHistoryUnavailable:
+                history = None
+        return {**quest_progress(log, history, quest_ids=ids), 'readConsistency': 'single_database_snapshot'}
 
     def list_hammerlink_import_history(self, user_id: str) -> dict[str, Any]:
         if not user_id:
@@ -582,10 +717,10 @@ class AchievementTracker:
             """, (user_id,)).fetchall()
             return {'imports': [self._hammerlink_summary(row) for row in rows]}
 
-    def hammerlink_import(self, user_id: str, character_id: int) -> dict[str, Any]:
+    def hammerlink_import(self, user_id: str, character_id: int, *, _db: sqlite3.Connection | None = None) -> dict[str, Any]:
         if not user_id:
             raise ValueError('authentication is required to read a HammerLink import')
-        with self._connect() as db:
+        with (nullcontext(_db) if _db is not None else self._connect()) as db:
             row = db.execute("""
               SELECT hi.*,c.name,c.realm,c.realm_slug,c.region,c.character_class,c.avatar_url
               FROM hammerlink_imports hi JOIN characters c ON c.id=hi.character_id
@@ -595,6 +730,10 @@ class AchievementTracker:
             if not row:
                 raise ValueError('HammerLink import was not found for this account and character')
             return {**self._hammerlink_summary(row), 'snapshot': self._hammerlink_snapshot(row['snapshot_json'])}
+
+    def hammerlink_storage(self, user_id: str, character_id: int, storage: str, **filters) -> dict[str, Any]:
+        # Reuse the account-scoped reader. No caller-supplied owner ID reaches it.
+        return storage_page(self.hammerlink_import(user_id, character_id), storage, **filters)
 
     def hammerlink_import_version(self, user_id: str, import_id: int) -> dict[str, Any]:
         if not user_id:

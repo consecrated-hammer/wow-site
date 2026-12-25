@@ -27,11 +27,11 @@ test('MCP page publishes the current read-only tool surface', async () => {
   const tools = [
     'get_character_profile', 'get_character_equipment', 'get_character_talents',
     'get_character_achievements', 'list_realms', 'get_gear_audit',
-    'get_character_inventory', 'get_raid_progress', 'get_season_rewards',
+    'get_character_inventory', 'get_character_storage_snapshot', 'get_raid_progress', 'get_season_rewards',
     'get_class_guidance', 'get_meta_builds', 'get_mythic_planner'
   ];
   assert.match(html, /https:\/\/wow\.batserver\.au\/mcp/);
-  assert.match(html, /12 current capabilities/);
+  assert.match(html, /13 current capabilities/);
   for (const tool of tools) assert.match(html, new RegExp(tool));
   assert.doesNotMatch(html, /get_great_vault_progress/);
 });
@@ -51,7 +51,7 @@ test('React shell publishes the MCP guide and HammerLink CurseForge project', as
   assert.match(app, /Learned recipes and techniques/);
   assert.match(app, /Missing entries remain unknown/);
   assert.match(app, /Season-cap progress/);
-  assert.match(app, /Search gear, bags, spells, currencies, reputations, decor, professions, quests, Vault or talents/);
+  assert.match(app, /Search gear, bags, banks, spells, currencies, reputations, decor, professions, quests, Vault or talents/);
   assert.match(app, /CURRENT REPUTATIONS/);
   assert.match(app, /<details className="mcp-capabilities">/);
   assert.doesNotMatch(app, /<details className="mcp-capabilities" open/);

@@ -16,6 +16,8 @@ import {
 import { PROVENANCE as P, assertGearProvenance as assertGear } from '../lib/providers.mjs';
 import { resolveSeasonModule } from '../site/seasons/index.js';
 import { buildMythicPlanner } from '../lib/mythic-planner.mjs';
+import { parseHammerLinkExport } from '../lib/hammerlink-import.mjs';
+import { largeAchievementSnapshot } from './fixtures/hammerlink-large.mjs';
 
 function hammerLinkExport(snapshot) {
   const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789()';
@@ -54,7 +56,10 @@ function callApp(app, { method, url, address = '203.0.113.7', body = '' }) {
 
 test('HammerLink parser returns the complete validated snapshot to the private app', async () => {
   const { readFile } = await import('node:fs/promises');
-  const exported = (await readFile(new URL('./fixtures/hammerlink-valid.hl1', import.meta.url), 'utf8')).trim();
+  const fixture = (await readFile(new URL('./fixtures/hammerlink-valid.hl1', import.meta.url), 'utf8')).trim();
+  const snapshot = parseHammerLinkExport(fixture, { now: Date.UTC(2026, 7, 17, 6, 0, 0) });
+  snapshot.capturedAt = Math.floor(Date.now() / 1000);
+  const exported = hammerLinkExport(snapshot);
   const app = createApp({ characterService: {} });
   const result = await callApp(app, {
     method: 'POST', url: '/api/hammerlink-import', body: JSON.stringify({ export: exported })
@@ -86,6 +91,23 @@ test('HammerLink HTTP import accepts option-aware snapshots with omitted section
   assert.equal(parsed.snapshot.decorInventory.items.length, 1);
 });
 
+test('HammerLink HTTP import stores a Forever beta export with its bounded region fallback', async () => {
+  const exported = hammerLinkExport({
+    format: 3,
+    capturedAt: Math.floor(Date.now() / 1000),
+    client: { projectID: 1, tocVersion: 16001, version: '1.60.1', build: '69893' },
+    character: { name: 'Dawnward', realm: 'ClassicBetaPvE', region: 5, class: 'PALADIN', level: 3 },
+    exportOptions: { equipment: false, bagItems: false, currentSpellbook: false, talents: true, vault: false, currencyCaps: false, currencies: false, reputations: false, decorInventory: false, questLog: false, professionRecipes: false },
+  });
+  const result = await callApp(createApp({ characterService: {} }), {
+    method: 'POST', url: '/api/hammerlink-import', body: JSON.stringify({ export: exported })
+  });
+  assert.equal(result.status, 200);
+  const parsed = JSON.parse(result.body);
+  assert.equal(parsed.lookup.region, 'us');
+  assert.equal(parsed.regionSource, 'forever_beta_fallback');
+});
+
 test('HammerLink HTTP import accepts a complete compact catalog above the legacy request limit', async () => {
   const snapshot = {
     format: 3,
@@ -111,6 +133,17 @@ test('HammerLink HTTP import accepts a complete compact catalog above the legacy
   const payload = JSON.parse(response.body);
   assert.equal(payload.snapshot.decorInventory.items.length, 8192);
   assert.equal(payload.snapshot.decorInventory.packedItems, undefined);
+});
+
+test('HammerLink HTTP import accepts a full achievement capture above the old body cap', async () => {
+  const snapshot = largeAchievementSnapshot(Math.floor(Date.now() / 1000));
+  const body = JSON.stringify({ export: hammerLinkExport(snapshot) });
+  assert.ok(body.length > 280_000);
+  const response = await callApp(createApp({ characterService: {} }), {
+    method: 'POST', url: '/api/hammerlink-import', body,
+  });
+  assert.equal(response.status, 200);
+  assert.equal(JSON.parse(response.body).snapshot.achievements.entries.length, 8192);
 });
 
 test('normalises Blizzard realm and character path values', () => {

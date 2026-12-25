@@ -26,6 +26,35 @@ def _success_character() -> dict:
 
 
 class WowMcpTests(unittest.TestCase):
+    def test_private_achievement_reader_is_authenticated_paginated_and_explicit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            tracker = server.AchievementTracker(Path(directory) / "tracker.sqlite3")
+            tracker.initialise()
+            character = tracker.add_character({"region": "us", "realm": "TestRealm", "name": "Testhoof"}, "bianca")["id"]
+            tracker.select_character(character, "kevin")
+            section = json.loads((Path(__file__).parent / "fixtures/hammerlink-achievements.json").read_text())
+            snapshot = {"format": 3, "capturedAt": section["capturedAt"], "character": {"name": "Testhoof"}, "achievements": section}
+            tracker.save_hammerlink_import("bianca", character, snapshot)
+            with patch.object(server, "TRACKER", tracker):
+                result, error = server._invoke_tool("get_character_achievement_snapshot", {"characterId": character, "completion": "incomplete", "limit": 1}, {"actor": "bianca"})
+                private, private_error = server._invoke_tool("get_character_achievement_snapshot", {"characterId": character}, {"actor": "kevin"})
+                anonymous, anonymous_error = server._invoke_tool("get_character_achievement_snapshot", {"characterId": character}, {})
+                inventory, inventory_error = server._invoke_tool("get_character_inventory", {"characterId": character}, {"actor": "bianca"})
+            self.assertFalse(error)
+            self.assertFalse(inventory_error)
+            self.assertNotIn('entries', inventory['snapshot']['achievements'])
+            self.assertTrue(inventory['snapshot']['achievements']['entriesOmitted'])
+            self.assertEqual(result["total"], 1)
+            self.assertIs(result["entries"][0]["completed"], False)
+            self.assertEqual(result["entries"][0]["criteria"][0]["current"], 0)
+            self.assertEqual(result["absenceMeans"], "unknown_never_completed")
+            self.assertTrue(private_error)
+            self.assertNotIn("entries", private)
+            self.assertTrue(anonymous_error)
+            self.assertIn("authentication", anonymous["message"])
+            validate(result, server.TRACKER_OUTPUT_SCHEMA)
+            self.assertTrue(server.TOOLS["get_character_achievement_snapshot"].annotations.read_only_hint)
+
     def test_hammerlink_tools_return_only_the_authenticated_users_snapshot(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             tracker = server.AchievementTracker(Path(directory) / "tracker.sqlite3")
