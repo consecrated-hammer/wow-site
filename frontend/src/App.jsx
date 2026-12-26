@@ -665,7 +665,7 @@ function HammerLinkImport() {
               <p>In game, click HammerLink or type <code>/hl export</code>, then paste the complete code below.</p>
               <label><span>HammerLink code</span><textarea value={exportText} onChange={(event) => setExportText(event.target.value)} placeholder="HL1:…" spellCheck="false" /></label>
               <button type="submit" disabled={saving || !exportText.trim()}>{saving ? "Validating and saving…" : "Import snapshot"}</button>
-              <small className="hammerlink-import-note">Each character keeps its 10 most recent snapshots; MCP inventory tools use the latest.</small>
+              <small className="hammerlink-import-note">Importing never removes your older snapshots; MCP inventory tools use the latest.</small>
             </form>
 
             <section className="hammerlink-import-list" aria-label="Your HammerLink imports">
@@ -696,7 +696,7 @@ function HammerLinkImport() {
                 <article><span>Currency caps</span><strong>{(detail.currencyCapCount ?? currencyCaps.length).toLocaleString("en-US")}</strong><small>Crests and other limits</small></article>
                 <article><span>Currencies</span><strong>{(detail.currencyCount ?? currencyEntries.length).toLocaleString("en-US")}</strong><small>Current wallet entries</small></article>
                 <article><span>Reputations</span><strong>{(detail.reputationCount ?? reputationEntries.length).toLocaleString("en-US")}</strong><small>Visible faction standings</small></article>
-                <article><span>Housing decor</span><strong>{(detail.decorItemCount ?? decorItems.length).toLocaleString("en-US")}</strong><small>Owned catalog entries</small></article>
+                <article><span>Housing decor</span><strong>{detail.decorItemCount?.toLocaleString("en-US") ?? "—"}</strong><small>{detail.decorItemCount == null ? "Not available" : "Owned catalog entries"}</small></article>
                 <article><span>Completed quests</span><strong>{(snapshot.questHistory?.summary?.exported ?? 0).toLocaleString("en-US")}</strong><small>Client completion flags</small></article>
                 <article><span>Quest log</span><strong>{(detail.questLogCount ?? questEntries.length).toLocaleString("en-US")}</strong><small>Current active quests</small></article>
                 <article><span>Current spells</span><strong>{(detail.currentSpellCount ?? currentSpells.length).toLocaleString("en-US")}</strong><small>Client-exposed spellbook</small></article>

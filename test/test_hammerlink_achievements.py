@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from achievement_tracker import AchievementTracker, HAMMERLINK_MAX_SNAPSHOT_BYTES
 from hammerlink_achievements import validate_achievements
@@ -92,6 +93,8 @@ class AchievementImportTests(unittest.TestCase):
         earlier['achievements']['entries'][0]['name'] = 'Older capture'
         self.tracker.save_hammerlink_import('bianca', self.character, earlier)
         self.save()
+        # The limit the automatic Forever importer sets.
+        self.enterContext(mock.patch('achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER', 10))
         for index in range(12):
             inventory = {key: value for key, value in self.snapshot.items() if key != 'achievements'}
             inventory['capturedAt'] += index + 1

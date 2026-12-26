@@ -20,7 +20,9 @@ from hammerlink_achievements import achievement_page, achievement_summary, valid
 BLIZZARD_METADATA_VERSION = 4
 # The parser accepts 32 MiB of JSON; storage also allows expanded Housing rows.
 HAMMERLINK_MAX_SNAPSHOT_BYTES = 40 * 1024 * 1024
-HAMMERLINK_HISTORY_PER_CHARACTER = 10
+# Imports made on the site are kept until deleted (SQLite: a negative limit is
+# no limit). The automatic importer sets its own limit for its own process.
+HAMMERLINK_HISTORY_PER_CHARACTER = -1
 HAMMERLINK_VAULT_ACTIVITY_TYPES = {
     1: 'Dungeons',
     3: 'Raids',
@@ -433,7 +435,9 @@ class AchievementTracker:
         reputations = snapshot.get('reputations') if isinstance(snapshot, dict) else {}
         reputation_entries = reputations.get('entries') if isinstance(reputations, dict) else []
         decor_inventory = snapshot.get('decorInventory') if isinstance(snapshot, dict) else {}
-        decor_items = decor_inventory.get('items') if isinstance(decor_inventory, dict) else []
+        # Unknown, not zero, when the export excluded decor or the game hadn't loaded it.
+        decor_known = isinstance(decor_inventory, dict) and decor_inventory.get('available') is True
+        decor_items = decor_inventory.get('items') if decor_known else None
         quest_log = snapshot.get('questLog') if isinstance(snapshot, dict) else {}
         quest_entries = quest_log.get('entries') if isinstance(quest_log, dict) else []
         current_spellbook = snapshot.get('currentSpellbook') if isinstance(snapshot, dict) else {}
@@ -462,7 +466,7 @@ class AchievementTracker:
             'currencyCapCount': len(currency_caps) if isinstance(currency_caps, list) else 0,
             'currencyCount': len(currency_entries) if isinstance(currency_entries, list) else 0,
             'reputationCount': len(reputation_entries) if isinstance(reputation_entries, list) else 0,
-            'decorItemCount': len(decor_items) if isinstance(decor_items, list) else 0,
+            'decorItemCount': len(decor_items) if isinstance(decor_items, list) else None,
             'questLogCount': len(quest_entries) if isinstance(quest_entries, list) else 0,
             'currentSpellCount': len(current_spells) if isinstance(current_spells, list) else 0,
             'professionRecipeCount': profession_recipe_count,

@@ -98,6 +98,7 @@ class ImportSnapshotsTest(unittest.TestCase):
     def test_unavailable_decor_without_history_stays_unavailable(self):
         self.run_import("retail", snapshot(100))
         self.assertEqual(self.latest()["snapshot"]["decorInventory"], UNAVAILABLE)
+        self.assertIsNone(self.latest()["decorItemCount"])
 
     def test_retail_keeps_newest_30_automatic_and_every_manual_import(self):
         self.run_import("retail", snapshot(100))
@@ -114,7 +115,6 @@ class ImportSnapshotsTest(unittest.TestCase):
     def test_retail_keeps_history_and_forever_still_trims(self):
         self.run_import("retail", *(snapshot(100 + n) for n in range(12)))
         self.assertEqual(len(self.history()), 12)
-        achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = 10
         self.run_import("forever", snapshot(500, FOREVER))
         self.assertEqual(len(self.history()), 10)
 

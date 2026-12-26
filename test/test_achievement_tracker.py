@@ -441,7 +441,7 @@ class AchievementTrackerTests(unittest.TestCase):
                 stored = json.loads(db.execute('SELECT snapshot_json FROM hammerlink_imports').fetchone()[0])
             self.assertNotIn('displayProgress', stored['vault']['activities'][0])
 
-    def test_hammerlink_history_keeps_ten_versions_per_user_and_character(self):
+    def test_hammerlink_history_keeps_every_site_import_per_user_and_character(self):
         with tempfile.TemporaryDirectory() as directory:
             tracker = AchievementTracker(Path(directory) / 'tracker.sqlite3'); tracker.initialise()
             character = tracker.add_character({'region':'us','realm':'Test Realm','name':'Test'}, 'owner')['id']
@@ -458,13 +458,12 @@ class AchievementTrackerTests(unittest.TestCase):
 
             history = tracker.list_hammerlink_import_history('owner')['imports']
             latest = tracker.list_hammerlink_imports('owner')['imports']
-            self.assertEqual(len(history), 10)
+            self.assertEqual(len(history), 12)
             self.assertEqual(len(latest), 1)
             self.assertEqual(history[0]['importId'], import_ids[-1])
             self.assertEqual(latest[0]['importId'], import_ids[-1])
             self.assertEqual(tracker.hammerlink_import_version('owner', import_ids[-1])['snapshot']['capturedAt'], 1787200011)
-            with self.assertRaisesRegex(ValueError, 'not found'):
-                tracker.hammerlink_import_version('owner', import_ids[0])
+            self.assertEqual(tracker.hammerlink_import_version('owner', import_ids[0])['snapshot']['capturedAt'], 1787200000)
             with self.assertRaisesRegex(ValueError, 'not found'):
                 tracker.hammerlink_import_version('another-user', import_ids[-1])
 

@@ -31,12 +31,10 @@ user = actor(sys.argv[1])
 client = sys.argv[2]
 # Classic-family clients, including Forever, are all numbered below Retail.
 versions = {"forever": range(16000, 17000), "retail": range(110000, 1000000)}[client]
-if client == "retail":
-    # Saving normally trims a character to its ten newest imports. Automatic
-    # exports would soon push out the manual Retail ones, so don't trim here;
-    # trim_automatic below removes only older automatic ones.
-    # This affects only this short-lived process, not the running site.
-    achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = -1  # SQLite: no limit
+# Forever keeps a character's ten newest imports. Retail never trims on save;
+# trim_automatic below removes only older automatic ones. This affects only this
+# short-lived process, not the running site. SQLite: -1 is no limit.
+achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = {"forever": 10, "retail": -1}[client]
 
 
 AUTOMATIC_IMPORTS_KEPT = 30

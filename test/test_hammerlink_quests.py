@@ -2,6 +2,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 from achievement_tracker import AchievementTracker
 from hammerlink_quests import validate_quest_history
 
@@ -53,6 +54,7 @@ class QuestHistoryTests(unittest.TestCase):
     def test_retention_capture_order_and_pinned_pages(self):
         self.save()
         first = self.read()
+        self.enterContext(mock.patch('achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER', 10))
         for i in range(12): self.save(False, self.section['capturedAt']+i+1)
         self.assertEqual(self.read()['snapshotId'],first['snapshotId'])
         self.section = fixture(1, self.section['capturedAt']-1)
