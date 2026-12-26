@@ -1,3 +1,4 @@
+from datetime import datetime
 import importlib.util
 import io
 import json
@@ -97,6 +98,18 @@ class ImportSnapshotsTest(unittest.TestCase):
     def test_unavailable_decor_without_history_stays_unavailable(self):
         self.run_import("retail", snapshot(100))
         self.assertEqual(self.latest()["snapshot"]["decorInventory"], UNAVAILABLE)
+
+    def test_retail_keeps_newest_30_automatic_and_every_manual_import(self):
+        self.run_import("retail", snapshot(100))
+        character = self.history()[0]["characterId"]
+        limit = mock.patch.object(achievement_tracker, "HAMMERLINK_HISTORY_PER_CHARACTER", -1)
+        with limit:
+            # Manual: one new import, and the first automatic one imported again by hand.
+            self.tracker.save_hammerlink_import("kevin", character, snapshot(50))
+            self.tracker.save_hammerlink_import("kevin", character, snapshot(100))
+        self.run_import("retail", *(snapshot(200 + n) for n in range(35)))
+        captured = sorted(int(datetime.fromisoformat(i["capturedAt"]).timestamp()) for i in self.history())
+        self.assertEqual(captured, [50, 100, *range(205, 235)])
 
     def test_retail_keeps_history_and_forever_still_trims(self):
         self.run_import("retail", *(snapshot(100 + n) for n in range(12)))

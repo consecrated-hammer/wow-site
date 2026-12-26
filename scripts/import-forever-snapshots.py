@@ -33,9 +33,38 @@ client = sys.argv[2]
 versions = {"forever": range(16000, 17000), "retail": range(110000, 1000000)}[client]
 if client == "retail":
     # Saving normally trims a character to its ten newest imports. Automatic
-    # exports would soon push out the manual Retail ones, so don't trim here.
+    # exports would soon push out the manual Retail ones, so don't trim here;
+    # trim_automatic below removes only older automatic ones.
     # This affects only this short-lived process, not the running site.
     achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = -1  # SQLite: no limit
+
+
+AUTOMATIC_IMPORTS_KEPT = 30
+
+
+def trim_automatic(saved):
+    """Record this import as automatic, then keep the newest automatic ones.
+
+    Unrecorded imports are manual and never removed. An import made again by
+    hand gets a new imported_at, so it no longer matches and counts as manual.
+    """
+    with TRACKER._connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS hammerlink_automatic_imports (
+              import_id INTEGER PRIMARY KEY REFERENCES hammerlink_imports(id) ON DELETE CASCADE,
+              imported_at TEXT NOT NULL
+            )
+        """)
+        db.execute("INSERT OR REPLACE INTO hammerlink_automatic_imports VALUES(?,?)",
+                   (saved["importId"], saved["importedAt"]))
+        db.execute("""
+            DELETE FROM hammerlink_imports WHERE id IN (
+              SELECT h.id FROM hammerlink_imports h
+              JOIN hammerlink_automatic_imports a ON a.import_id=h.id AND a.imported_at=h.imported_at
+              WHERE h.user_id=? AND h.character_id=?
+              ORDER BY h.captured_at DESC,h.id DESC LIMIT -1 OFFSET ?
+            )
+        """, (user, saved["characterId"], AUTOMATIC_IMPORTS_KEPT))
 
 
 def keep_last_decor(db, snapshot, lookup, name, realm_key):
@@ -92,7 +121,9 @@ for line in sys.stdin.buffer:
             "region": lookup["region"], "realm": character["realm"],
             "realmSlug": lookup.get("realm"), "name": character["name"],
         }, user)
-        TRACKER.save_hammerlink_import(user, saved_character["id"], snapshot)
+        saved = TRACKER.save_hammerlink_import(user, saved_character["id"], snapshot)
+        if client == "retail":
+            trim_automatic(saved)
         print(f"Imported {client.capitalize()} snapshot", flush=True)
     except Exception as error:
         print(f"Snapshot import failed ({getattr(error, 'status_code', type(error).__name__)})", file=sys.stderr)
