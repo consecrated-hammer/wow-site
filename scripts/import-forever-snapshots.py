@@ -41,7 +41,8 @@ if client == "retail":
 def keep_last_decor(db, snapshot, lookup, name, realm_key):
     """Keep the last decor list when the game hasn't loaded decor.
 
-    Otherwise the site and connector would report zero owned decor. The list
+    Otherwise the site and connector would report zero owned decor. An empty list
+    the game did load still counts as the last one. The list
     keeps its own capture time and is marked stale.
     """
     decor = snapshot.get("decorInventory")
@@ -52,7 +53,6 @@ def keep_last_decor(db, snapshot, lookup, name, realm_key):
         FROM hammerlink_imports h JOIN characters c ON h.character_id=c.id
         WHERE h.user_id=? AND c.region=? AND lower(c.name)=lower(?) AND c.realm_key=?
           AND h.captured_at<? AND json_extract(h.snapshot_json, '$.decorInventory.available')=1
-          AND json_array_length(h.snapshot_json, '$.decorInventory.items')>0
         ORDER BY h.captured_at DESC LIMIT 1
     """, (user, lookup["region"], name, realm_key, snapshot["capturedAt"])).fetchone()
     if not row:

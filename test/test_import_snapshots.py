@@ -89,6 +89,10 @@ class ImportSnapshotsTest(unittest.TestCase):
         # A real list replaces it, and an available empty list is believed.
         self.run_import("retail", snapshot(400, decor={"available": True, "items": []}))
         self.assertEqual(self.latest()["snapshot"]["decorInventory"], {"available": True, "items": []})
+        # That newer empty list, not the older chair, is what gets kept next.
+        self.run_import("retail", snapshot(500))
+        kept = self.latest()["snapshot"]["decorInventory"]
+        self.assertEqual((kept["items"], kept["capturedAt"], kept["stale"]), ([], 400, True))
 
     def test_unavailable_decor_without_history_stays_unavailable(self):
         self.run_import("retail", snapshot(100))
