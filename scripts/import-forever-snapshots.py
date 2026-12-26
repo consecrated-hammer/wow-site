@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Import HammerLink automatic snapshots using the running WoW Site app."""
+"""Import HammerLink automatic snapshots using the running WoW Site app.
+
+Handles WoW Forever and Retail. Each run names the client it expects, so one
+client's file can never import the other's data.
+"""
 
 import argparse
 import os
@@ -20,9 +24,46 @@ from hashlib import sha256
 import json
 import sys
 
+import achievement_tracker
 from app.main import TRACKER, actor, upstream_post_json
 
 user = actor(sys.argv[1])
+client = sys.argv[2]
+# Classic-family clients, including Forever, are all numbered below Retail.
+versions = {"forever": range(16000, 17000), "retail": range(110000, 1000000)}[client]
+if client == "retail":
+    # Saving normally trims a character to its ten newest imports. Automatic
+    # exports would soon push out the manual Retail ones, so don't trim here.
+    # This affects only this short-lived process, not the running site.
+    achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = -1  # SQLite: no limit
+
+
+def keep_last_decor(db, snapshot, lookup, name, realm_key):
+    """Keep the last decor list when the game hasn't loaded decor.
+
+    Otherwise the site and connector would report zero owned decor. The list
+    keeps its own capture time and is marked stale.
+    """
+    decor = snapshot.get("decorInventory")
+    if not isinstance(decor, dict) or decor.get("available") is not False:
+        return
+    row = db.execute("""
+        SELECT h.captured_at, json_extract(h.snapshot_json, '$.decorInventory')
+        FROM hammerlink_imports h JOIN characters c ON h.character_id=c.id
+        WHERE h.user_id=? AND c.region=? AND lower(c.name)=lower(?) AND c.realm_key=?
+          AND h.captured_at<? AND json_extract(h.snapshot_json, '$.decorInventory.available')=1
+          AND json_array_length(h.snapshot_json, '$.decorInventory.items')>0
+        ORDER BY h.captured_at DESC LIMIT 1
+    """, (user, lookup["region"], name, realm_key, snapshot["capturedAt"])).fetchone()
+    if not row:
+        return
+    previous = json.loads(row[1])
+    previous.setdefault("capturedAt", row[0])
+    previous["stale"] = True
+    previous["reason"] = "Decor was unavailable in this export. This is the last captured list; check its capturedAt."
+    snapshot["decorInventory"] = previous
+
+
 lock = open("/tmp/hammerlink-forever-import.lock", "a")
 fcntl.flock(lock, fcntl.LOCK_EX)
 failed = False
@@ -30,8 +71,8 @@ for line in sys.stdin.buffer:
     try:
         parsed = upstream_post_json("/api/hammerlink-import", {"export": line.strip().decode("ascii")})
         snapshot = parsed["snapshot"]
-        if snapshot.get("client", {}).get("tocVersion") not in range(16000, 17000):
-            raise ValueError("not a Forever snapshot")
+        if snapshot.get("client", {}).get("tocVersion") not in versions:
+            raise ValueError(f"not a {client} snapshot")
         character = parsed["character"]
         lookup = parsed["lookup"]
         realm_key = TRACKER._realm_key(character["realm"], lookup.get("realm"))
@@ -44,14 +85,15 @@ for line in sys.stdin.buffer:
                     c.region=? AND lower(c.name)=lower(?) AND c.realm_key=? AND h.captured_at>=?))
                 LIMIT 1
             """, (user, digest, lookup["region"], character["name"], realm_key, snapshot["capturedAt"])).fetchone()
-        if already_imported:
-            continue
+            if already_imported:
+                continue
+            keep_last_decor(db, snapshot, lookup, character["name"], realm_key)
         saved_character = TRACKER.add_character({
             "region": lookup["region"], "realm": character["realm"],
             "realmSlug": lookup.get("realm"), "name": character["name"],
         }, user)
         TRACKER.save_hammerlink_import(user, saved_character["id"], snapshot)
-        print("Imported Forever snapshot", flush=True)
+        print(f"Imported {client.capitalize()} snapshot", flush=True)
     except Exception as error:
         print(f"Snapshot import failed ({getattr(error, 'status_code', type(error).__name__)})", file=sys.stderr)
         failed = True
@@ -127,6 +169,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--saved-variables", type=Path, required=True)
     parser.add_argument("--site-user", required=True, help="WoW Site login that owns the imports")
+    parser.add_argument("--client", choices=("forever", "retail"), default="forever",
+                        help="only accept snapshots from this WoW client (default: forever)")
     args = parser.parse_args()
     try:
         exports = read_synced_exports(args.saved_variables)
@@ -135,7 +179,7 @@ def main():
     if not exports:
         return 0
     return subprocess.run(
-        ["docker", "exec", "-i", "wow-site-app", "python", "-c", IMPORT, args.site_user],
+        ["docker", "exec", "-i", "wow-site-app", "python", "-c", IMPORT, args.site_user, args.client],
         input=b"\n".join(exports), check=False,
     ).returncode
 

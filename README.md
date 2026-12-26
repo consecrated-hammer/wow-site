@@ -155,6 +155,18 @@ outcome, duration, cache status, protocol/client metadata, and caller address;
 they never contain Blizzard credentials or access tokens. The persistent file
 is created with mode `0640` inside a `0750` state directory.
 
+## Automatic HammerLink imports
+
+`scripts/import-forever-snapshots.py` reads synced HammerLink exports and saves
+them through the running `wow-site-app`. User systemd timers run it from this
+checkout, so a change here is live on the next run. Pass `--client retail` for
+Retail; the default is `forever`. Snapshots from the other client are rejected.
+
+- Retail imports don't trim a character's older imports. Imports made on the
+  site still keep only the newest ten.
+- If an export has no decor because the game hadn't loaded it, the last captured
+  list is kept with its own `capturedAt` and `stale: true`.
+
 ## Run locally
 
 ```bash
