@@ -31,10 +31,9 @@ user = actor(sys.argv[1])
 client = sys.argv[2]
 # Classic-family clients, including Forever, are all numbered below Retail.
 versions = {"forever": range(16000, 17000), "retail": range(110000, 1000000)}[client]
-# Forever keeps a character's ten newest imports. Retail never trims on save;
-# trim_automatic below removes only older automatic ones. This affects only this
-# short-lived process, not the running site. SQLite: -1 is no limit.
-achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = {"forever": 10, "retail": -1}[client]
+# Never trim on save; trim_automatic below removes only older automatic imports.
+# This affects only this short-lived process. SQLite: -1 is no limit.
+achievement_tracker.HAMMERLINK_HISTORY_PER_CHARACTER = -1
 
 
 AUTOMATIC_IMPORTS_KEPT = 30
@@ -120,8 +119,7 @@ for line in sys.stdin.buffer:
             "realmSlug": lookup.get("realm"), "name": character["name"],
         }, user)
         saved = TRACKER.save_hammerlink_import(user, saved_character["id"], snapshot)
-        if client == "retail":
-            trim_automatic(saved)
+        trim_automatic(saved)
         print(f"Imported {client.capitalize()} snapshot", flush=True)
     except Exception as error:
         print(f"Snapshot import failed ({getattr(error, 'status_code', type(error).__name__)})", file=sys.stderr)

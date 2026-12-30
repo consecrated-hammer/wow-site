@@ -100,23 +100,21 @@ class ImportSnapshotsTest(unittest.TestCase):
         self.assertEqual(self.latest()["snapshot"]["decorInventory"], UNAVAILABLE)
         self.assertIsNone(self.latest()["decorItemCount"])
 
-    def test_retail_keeps_newest_30_automatic_and_every_manual_import(self):
-        self.run_import("retail", snapshot(100))
+    def check_keeps_newest_30_automatic_and_every_manual_import(self, client, toc):
+        self.run_import(client, snapshot(100, toc))
         character = self.history()[0]["characterId"]
-        limit = mock.patch.object(achievement_tracker, "HAMMERLINK_HISTORY_PER_CHARACTER", -1)
-        with limit:
-            # Manual: one new import, and the first automatic one imported again by hand.
-            self.tracker.save_hammerlink_import("kevin", character, snapshot(50))
-            self.tracker.save_hammerlink_import("kevin", character, snapshot(100))
-        self.run_import("retail", *(snapshot(200 + n) for n in range(35)))
+        # Manual: 12 new imports, and the first automatic one imported again by hand.
+        for captured_at in (*range(50, 62), 100):
+            self.tracker.save_hammerlink_import("kevin", character, snapshot(captured_at, toc))
+        self.run_import(client, *(snapshot(200 + n, toc) for n in range(35)))
         captured = sorted(int(datetime.fromisoformat(i["capturedAt"]).timestamp()) for i in self.history())
-        self.assertEqual(captured, [50, 100, *range(205, 235)])
+        self.assertEqual(captured, [*range(50, 62), 100, *range(205, 235)])
 
-    def test_retail_keeps_history_and_forever_still_trims(self):
-        self.run_import("retail", *(snapshot(100 + n) for n in range(12)))
-        self.assertEqual(len(self.history()), 12)
-        self.run_import("forever", snapshot(500, FOREVER))
-        self.assertEqual(len(self.history()), 10)
+    def test_retail_keeps_newest_30_automatic_and_every_manual_import(self):
+        self.check_keeps_newest_30_automatic_and_every_manual_import("retail", RETAIL)
+
+    def test_forever_keeps_newest_30_automatic_and_every_manual_import(self):
+        self.check_keeps_newest_30_automatic_and_every_manual_import("forever", FOREVER)
 
 
 if __name__ == "__main__":

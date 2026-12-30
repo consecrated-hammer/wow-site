@@ -162,10 +162,9 @@ them through the running `wow-site-app`. User systemd timers run it from this
 checkout, so a change here is live on the next run. Pass `--client retail` for
 Retail; the default is `forever`. Snapshots from the other client are rejected.
 
-- Automatic Retail imports keep the newest 30 automatic ones per character and
-  never remove manual ones. `hammerlink_automatic_imports` records which are
-  automatic.
-- Automatic Forever imports keep a character's newest ten of any kind.
+- Automatic imports keep the newest 30 automatic ones per character and never
+  remove manual ones. `hammerlink_automatic_imports` records which are
+  automatic; anything not in it counts as manual.
 - Imports made on the site never remove older ones.
 - If an export has no decor because the game hadn't loaded it, the last captured
   list is kept with its own `capturedAt` and `stale: true`. With no earlier list,
