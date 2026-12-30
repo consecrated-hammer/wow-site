@@ -110,6 +110,20 @@ test('decodes and validates a controlled HammerLink HL1 export', async () => {
   assert.equal(snapshot.vault.activities[0].progress, 4);
 });
 
+test('accepts all 17 equipment slots, including the ranged slot on WoW Forever', async () => {
+  const snapshot = parseHammerLinkExport(await fixture(), { now });
+  const slots = ['HEAD', 'NECK', 'SHOULDER', 'BACK', 'CHEST', 'WRIST', 'HANDS', 'WAIST', 'LEGS', 'FEET',
+    'FINGER_1', 'FINGER_2', 'TRINKET_1', 'TRINKET_2', 'MAIN_HAND', 'OFF_HAND', 'RANGED'];
+  snapshot.equipment = slots.map((slot, index) => ({ slot, itemID: 1001 + index, link: `|Hitem:${1001 + index}|h[${slot}]|h` }));
+  const decoded = parseHammerLinkExport(exportSnapshot(snapshot), { now });
+  assert.deepEqual(decoded.equipment, snapshot.equipment);
+
+  snapshot.equipment[0].slot = 'RANGED';
+  assert.throws(() => parseHammerLinkExport(exportSnapshot(snapshot), { now }), /known and unique/);
+  snapshot.equipment[0].slot = 'AMMO';
+  assert.throws(() => parseHammerLinkExport(exportSnapshot(snapshot), { now }), /known and unique/);
+});
+
 test('accepts bounded observed client provenance without changing the HL1 envelope', async () => {
   const snapshot = parseHammerLinkExport(await fixture(), { now });
   snapshot.format = 3;
